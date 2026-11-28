@@ -102,7 +102,7 @@ export default function LandingPage() {
         </header>
 
         <main id="main-content">
-          <section className="mx-auto max-w-[1280px] px-5 pb-12 pt-4 md:px-10 md:pb-24 md:pt-8">
+          <section className="mx-auto max-w-[1280px] overflow-hidden px-5 pb-12 pt-4 md:px-10 md:pb-24 md:pt-8">
             <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
               <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="min-w-0">
                 <p className="eyebrow hidden items-center gap-2 text-accent sm:flex"><span className="h-1.5 w-1.5 rounded-2xl bg-accent" /> Parking, repriced · Bengaluru &amp; Mumbai</p>

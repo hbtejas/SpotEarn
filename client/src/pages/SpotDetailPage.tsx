@@ -57,8 +57,8 @@ export default function SpotDetailPage() {
         <div className="flex items-center gap-2 text-[11px] text-ink-2" aria-live="polite"><Users size={13} aria-hidden="true" /> {viewers || 0} {t('viewing')}</div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-        <div className="space-y-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.6fr_1fr]">
+        <div className="min-w-0 space-y-5">
           <Card className="overflow-hidden p-0">
             <div className="relative h-[260px] sm:h-[380px] bg-panel2">
               <img src={spot.photos?.[photo] || spot.photos?.[0]} alt={spot.title} className="editorial-image h-full w-full object-cover" />
@@ -162,7 +162,7 @@ export default function SpotDetailPage() {
           </Card>
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-[96px] lg:self-start">
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-[96px] lg:self-start">
           <Card className="p-5 shadow-sm md:p-6">
             <p className="eyebrow text-accent">Your price</p>
             <p className="mt-3 font-display text-[40px] font-bold leading-none tracking-[-0.04em]">{INR(spot.pricePerHour)}<span className="ml-1 font-body text-[13px] font-normal text-ink-2">/ {t('perHour')}</span></p>

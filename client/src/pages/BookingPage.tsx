@@ -83,7 +83,9 @@ export default function BookingPage() {
   }, [date, start, end, type, spot?.autoSchedule?.start]);
 
   const hours = Math.max(1, Math.round((new Date(times.endTime).getTime() - new Date(times.startTime).getTime()) / 3600000));
-  const invalidTime = type !== 'monthly' && new Date(times.endTime).getTime() <= new Date(times.startTime).getTime();
+  const invalidTime = type !== 'monthly'
+    ? new Date(times.endTime).getTime() <= new Date(times.startTime).getTime() || new Date(times.startTime).getTime() < Date.now() - 60000
+    : false;
   const base = !spot ? 0 : type === 'monthly' ? spot.pricePerMonth || spot.pricePerHour * 160 : type === 'fullDay' ? spot.pricePerDay || spot.pricePerHour * 8 : hours * spot.pricePerHour;
   const breakdown = money(base);
   const canPay = !!booking && secondsLeft > 0 && !busy;
@@ -236,7 +238,7 @@ export default function BookingPage() {
             </label>
           )}
           <p className="mt-4 rounded-xl border border-accent bg-tint px-3 py-2.5 text-[11px] font-bold">{t('buffer')}</p>
-          {invalidTime && <p role="alert" className="mt-2 rounded-xl border border-black px-3 py-2.5 text-[11px] font-bold">End time must be after start time. Choose a valid range to continue.</p>}
+          {invalidTime && <p role="alert" className="mt-2 rounded-xl border border-black px-3 py-2.5 text-[11px] font-bold">Choose a future start time and an end time after it.</p>}
 
           <div className="mt-5 rounded-xl border border-line bg-surface p-4">
             <p className="eyebrow mb-3 text-ink-2">{t('priceBreakdown')}</p>

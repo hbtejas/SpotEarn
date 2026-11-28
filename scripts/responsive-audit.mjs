@@ -38,7 +38,7 @@ try {
     ['admin', '/admin', admin],
   ];
 
-  for (const width of [360, 390, 768, 1440]) {
+  for (const width of [320, 360, 390, 768, 1440]) {
     await page.setViewport({ width, height: 900, isMobile: width < 768, hasTouch: width < 768 });
     for (const [name, url, auth] of routes) {
       if (!url) continue;

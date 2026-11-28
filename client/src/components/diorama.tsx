@@ -31,13 +31,13 @@ export default function ParkingDiorama3D({ liveCount, featuredTitle, featuredHre
     <div>
       <div
         data-testid="parking-diorama"
-        className="relative h-[380px] w-full overflow-hidden rounded-card border border-line bg-tint shadow-sm lg:h-[540px]"
+        className="relative h-[380px] w-full max-w-full overflow-hidden rounded-card border border-line bg-tint shadow-sm lg:h-[540px]"
         onPointerMove={onPointerMove}
         onPointerLeave={() => setTilt({ x: 0, y: 0 })}
       >
         <div className="absolute inset-0 grid place-items-center [perspective:1100px]">
           <motion.div
-            className="relative h-[300px] w-[300px] [transform-style:preserve-3d] will-change-transform lg:h-[420px] lg:w-[420px]"
+            className="relative h-[260px] w-[260px] [transform-style:preserve-3d] will-change-transform sm:h-[300px] sm:w-[300px] lg:h-[420px] lg:w-[420px]"
             style={{ transform: `rotateX(${tilt.x + 18}deg) rotateY(${tilt.y}deg)`, transformStyle: 'preserve-3d' }}
             animate={reduceMotion ? { rotateX: 18, rotateY: -6 } : { rotateX: [15, 20, 15], rotateY: [-6, 6, -6], y: [0, -8, 0] }}
             transition={{ rotateX: { repeat: Infinity, duration: 8, ease: 'easeInOut' }, rotateY: { repeat: Infinity, duration: 10, ease: 'easeInOut' }, y: { repeat: Infinity, duration: 6, ease: 'easeInOut' } }}

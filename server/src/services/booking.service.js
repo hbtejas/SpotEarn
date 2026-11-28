@@ -51,6 +51,7 @@ function validateInterval(start, end, spot) {
   const startDt = new Date(start);
   const endDt = new Date(end);
   if (isNaN(startDt) || isNaN(endDt) || startDt >= endDt) throw Object.assign(new Error('Invalid time range'), { status: 400, code: 'BAD_TIME' });
+  if (endDt.getTime() <= Date.now()) throw Object.assign(new Error('Start time must be in the future'), { status: 400, code: 'PAST_TIME' });
   const mins = (endDt - startDt) / 60000;
   if (mins < 60) throw Object.assign(new Error('Minimum booking is 1 hour'), { status: 400, code: 'TOO_SHORT' });
   if (mins > 31 * 24 * 60) throw Object.assign(new Error('Maximum booking is 31 days'), { status: 400, code: 'TOO_LONG' });
