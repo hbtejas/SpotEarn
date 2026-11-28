@@ -48,3 +48,31 @@ variable "jwt_secret_arn" {
 variable "redis_auth_secret_arn" {
   type = string
 }
+
+variable "client_origin" {
+  type        = string
+  description = "Public consumer app URL for CORS"
+  default     = "https://app.spotearn.in"
+}
+
+variable "otp_provider" {
+  type    = string
+  default = "msg91"
+}
+
+variable "msg91_auth_key_secret_arn" {
+  type = string
+}
+
+variable "msg91_template_id" {
+  type    = string
+  default = ""
+}
+
+variable "razorpay_key_id_secret_arn" {
+  type = string
+}
+
+variable "razorpay_key_secret_secret_arn" {
+  type = string
+}

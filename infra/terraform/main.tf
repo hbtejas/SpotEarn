@@ -204,7 +204,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
       {
         Effect = "Allow"
         Action = ["secretsmanager:GetSecretValue"]
-        Resource = [var.mongo_uri_secret_arn, var.jwt_secret_arn, var.redis_auth_secret_arn]
+        Resource = [var.mongo_uri_secret_arn, var.jwt_secret_arn, var.redis_auth_secret_arn, var.msg91_auth_key_secret_arn, var.razorpay_key_id_secret_arn, var.razorpay_key_secret_secret_arn]
       },
       {
         Effect = "Allow"
@@ -227,15 +227,19 @@ locals {
   base_environment = [
     { name = "NODE_ENV", value = "production" },
     { name = "PORT", value = "4000" },
-    { name = "CLIENT_ORIGIN", value = "https://app.spotearn.in" },
+    { name = "CLIENT_ORIGIN", value = var.client_origin },
     { name = "DEMO_VIEWERS", value = "false" },
     { name = "SEED_DEMO", value = "false" },
     { name = "ACCESS_TOKEN_TTL", value = "15m" },
-    { name = "OTP_PROVIDER", value = "msg91" },
+    { name = "OTP_PROVIDER", value = var.otp_provider },
+    { name = "MSG91_TEMPLATE_ID", value = var.msg91_template_id },
   ]
   base_secrets = [
     { name = "MONGODB_URI", valueFrom = var.mongo_uri_secret_arn },
     { name = "JWT_SECRET", valueFrom = var.jwt_secret_arn },
+    { name = "MSG91_AUTH_KEY", valueFrom = var.msg91_auth_key_secret_arn },
+    { name = "RAZORPAY_KEY_ID", valueFrom = var.razorpay_key_id_secret_arn },
+    { name = "RAZORPAY_KEY_SECRET", valueFrom = var.razorpay_key_secret_secret_arn },
   ]
 }
 
