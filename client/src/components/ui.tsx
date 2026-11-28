@@ -1,6 +1,7 @@
-import React, { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, useEffect, useId, useRef } from 'react';
+import React, { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes, useEffect, useId, useRef } from 'react';
+import * as SelectPrimitive from '@radix-ui/react-select';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, X } from 'lucide-react';
 import { cn } from '../lib/cn';
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -64,8 +65,76 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
   return <textarea className={cn('input min-h-[112px] resize-y py-3', className)} {...props} />;
 }
 
-export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn('input appearance-none pr-10', className)} {...props}>{children}</select>;
+export function Select({
+  value,
+  onChange,
+  children,
+  className,
+  id,
+  disabled,
+  placeholder,
+  'aria-label': ariaLabel,
+}: {
+  value?: string;
+  onChange?: (event: { target: { value: string } }) => void;
+  children?: ReactNode;
+  className?: string;
+  id?: string;
+  disabled?: boolean;
+  placeholder?: string;
+  'aria-label'?: string;
+}) {
+  const options: { value: string; label: string }[] = [];
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    const props = child.props as { value?: string; children?: ReactNode };
+    const label = React.Children.toArray(props.children).join('');
+    const optionValue = props.value !== undefined ? String(props.value) : label;
+    options.push({ value: optionValue === '' ? '__empty__' : optionValue, label: label || optionValue });
+  });
+  const normalizedValue = value === '' ? '__empty__' : value;
+
+  return (
+    <SelectPrimitive.Root
+      value={normalizedValue}
+      onValueChange={(next) => onChange?.({ target: { value: next === '__empty__' ? '' : next } })}
+      disabled={disabled}
+    >
+      <SelectPrimitive.Trigger
+        id={id}
+        aria-label={ariaLabel}
+        className={cn('group input flex items-center justify-between gap-2 text-left', className)}
+      >
+        <SelectPrimitive.Value placeholder={placeholder || options[0]?.label || 'Select'} />
+        <SelectPrimitive.Icon asChild>
+          <ChevronDown size={16} className="shrink-0 text-ink-2 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          position="popper"
+          sideOffset={6}
+          collisionPadding={12}
+          className="z-[130] max-h-72 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg border border-line bg-surface p-1 shadow-xl"
+        >
+          <SelectPrimitive.Viewport>
+            {options.map((option) => (
+              <SelectPrimitive.Item
+                key={option.value}
+                value={option.value}
+                className="relative flex min-h-[40px] cursor-pointer select-none items-center rounded-lg py-2 pl-3 pr-9 text-[13px] font-bold text-ink-2 outline-none data-[highlighted]:bg-tint data-[highlighted]:text-black data-[state=checked]:bg-black data-[state=checked]:text-on-dark"
+              >
+                <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemIndicator className="absolute right-3 inline-flex">
+                  <Check size={14} aria-hidden="true" />
+                </SelectPrimitive.ItemIndicator>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
 }
 
 export function Switch({ checked, onChange, labels, disabled }: { checked: boolean; onChange: (v: boolean) => void; labels?: [string, string]; disabled?: boolean }) {

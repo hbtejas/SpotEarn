@@ -9,7 +9,7 @@ import { useAuth } from '../store/auth';
 import { INR, timeLabel, dateLabel } from '../lib/format';
 import { CountUp, PageTransition, StatusBadge } from '../components/common';
 import { SpotMap } from '../components/maps';
-import { Button, Card, Input, Spinner, Tabs } from '../components/ui';
+import { Button, Card, Input, Select, Spinner, Tabs } from '../components/ui';
 import { Logo } from '../components/layout';
 import type { Spot } from '../lib/types';
 
@@ -125,12 +125,12 @@ export default function AdminPage() {
                 <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
                 <Input value={spotQuery} onChange={(e) => setSpotQuery(e.target.value)} placeholder="Search spots by title…" className="pl-11" aria-label="Search spots by title" />
               </div>
-              <select value={spotStatus} onChange={(e) => setSpotStatus(e.target.value)} className="input w-36 py-2 text-sm" aria-label="Filter spots by status">
+              <Select value={spotStatus} onChange={(e) => setSpotStatus(e.target.value)} className="w-36 py-2 text-sm" aria-label="Filter spots by status">
                 <option value="pending">Pending</option>
                 <option value="approved">Approved</option>
                 <option value="rejected">Rejected</option>
                 <option value="all">All</option>
-              </select>
+              </Select>
             </div>
             {spotsQ.isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
             {(spotsQ.data?.spots || []).length === 0 && !spotsQ.isLoading && <Card className="p-6 text-center text-sm text-muted">No spots match this filter.</Card>}

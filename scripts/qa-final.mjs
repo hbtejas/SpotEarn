@@ -36,6 +36,7 @@ const checks = [
   ['monthly pass', 'server/scripts/monthly.js'],
   ['host/admin flows', 'server/scripts/host-admin.js'],
   ['hero audit', 'scripts/hero-audit.mjs'],
+  ['dropdown audit', 'scripts/dropdown-audit.mjs'],
   ['ui smoke', 'scripts/ui-smoke.mjs'],
   ['booking UI', 'scripts/booking-ui.mjs'],
   ['axe core', 'scripts/axe-audit.mjs'],

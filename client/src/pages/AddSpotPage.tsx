@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, ImagePlus, Loader2, MapPin, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { Button, Card, Input, Textarea } from '../components/ui';
+import { Button, Card, Input, Select, Textarea } from '../components/ui';
 import { MapPicker } from '../components/maps';
 import type { Spot, VehicleType } from '../lib/types';
 import { cn } from '../lib/cn';
@@ -113,7 +113,7 @@ export default function AddSpotPage() {
           <div><label className="label">Listing title</label><Input required aria-label="Listing title" value={form.title} onChange={(e) => update('title', e.target.value)} placeholder="Covered slot near Forum Mall" /></div>
           <div><label className="label">{t('address')}</label><Input required aria-label={t('address')} value={form.address} onChange={(e) => update('address', e.target.value)} placeholder="Street, area, landmark" /></div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><label className="label">{t('city')}</label><select className="input" aria-label={t('city')} value={form.city} onChange={(e) => update('city', e.target.value)}><option>Bengaluru</option><option>Mumbai</option></select></div>
+            <div><label className="label">{t('city')}</label><Select aria-label={t('city')} value={form.city} onChange={(e) => update('city', e.target.value)}><option>Bengaluru</option><option>Mumbai</option></Select></div>
             <div><label className="label">{t('locality')}</label><Input aria-label={t('locality')} value={form.locality} onChange={(e) => update('locality', e.target.value)} placeholder="Koramangala" /></div>
             <div><label className="label">{t('building')}</label><Input aria-label={t('building')} value={form.buildingName} onChange={(e) => update('buildingName', e.target.value)} placeholder="Jain Heights" /></div>
             <div><label className="label">{t('slotNo')}</label><Input aria-label={t('slotNo')} value={form.slotNo} onChange={(e) => update('slotNo', e.target.value)} placeholder="B1-12" /></div>

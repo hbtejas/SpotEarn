@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Building2, ImagePlus, Loader2, Moon, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import { Button, Card, Input, Range, Textarea } from '../components/ui';
+import { Button, Card, Input, Range, Select, Textarea } from '../components/ui';
 import { MapPicker } from '../components/maps';
 
 export default function BulkPage() {
@@ -59,7 +59,7 @@ export default function BulkPage() {
           <div><label className="label">{t('building')} / Park name</label><Input required aria-label={`${t('building')} or park name`} value={form.buildingName} onChange={(e) => update('buildingName', e.target.value)} placeholder="TechPark Bellandur" /></div>
           <div><label className="label">{t('address')}</label><Input required aria-label={t('address')} value={form.address} onChange={(e) => update('address', e.target.value)} placeholder="Bellandur, Bengaluru" /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">{t('city')}</label><select className="input" aria-label={t('city')} value={form.city} onChange={(e) => update('city', e.target.value)}><option>Bengaluru</option><option>Mumbai</option></select></div>
+            <div><label className="label">{t('city')}</label><Select aria-label={t('city')} value={form.city} onChange={(e) => update('city', e.target.value)}><option>Bengaluru</option><option>Mumbai</option></Select></div>
             <div><label className="label">{t('locality')}</label><Input aria-label={t('locality')} value={form.locality} onChange={(e) => update('locality', e.target.value)} placeholder="Bellandur" /></div>
           </div>
           <div>
