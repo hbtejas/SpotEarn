@@ -39,7 +39,14 @@ export default function ProfilePage() {
     finally { setBusy(false); }
   };
 
-  const doLogout = () => { disconnectSocket(); logout(); qc.clear(); navigate('/'); };
+  const doLogout = () => {
+    const refreshToken = localStorage.getItem('spotearn_refresh_token');
+    api.post('/auth/logout', { refreshToken }).catch(() => {});
+    disconnectSocket();
+    logout();
+    qc.clear();
+    navigate('/');
+  };
 
   return (
     <PageTransition>

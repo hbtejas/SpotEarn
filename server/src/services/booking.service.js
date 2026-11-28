@@ -3,6 +3,8 @@ const { moneyBreakdown, calcRefund, overstayFee, RUPEE, randomDigits, tokenFor, 
 const { emitBooking, emitSpot, emitToUser, notify } = require('../realtime');
 const config = require('../config');
 const crypto = require('crypto');
+const { getRedis, withRedisLock } = require('../redis');
+const { recordConfirmation, recordRelease, recordRefund } = require('./ledger.service');
 
 const inProgress = new Map(); // bookingId -> Promise
 
@@ -17,6 +19,14 @@ async function overlapCount(spotId, start, end, excludeId = null) {
 }
 
 async function withSpotLock(spotId, fn) {
+  if (getRedis()) {
+    try {
+      const result = await withRedisLock(`spotearn:lock:spot:${spotId}`, 5000, fn);
+      if (result.acquired) return result.value;
+    } catch (err) {
+      console.error('[booking] redis lock fallback:', err.message);
+    }
+  }
   const lockId = `lock:${spotId}`;
   const owner = tokenFor();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -133,6 +143,7 @@ async function confirmBooking(userId, bookingId, { method = 'wallet', simulate, 
   booking.gateOtp = booking.gateOtp || randomDigits(4);
   booking.paymentId = payment._id;
   await booking.save();
+  await recordConfirmation(booking, payment._id);
 
   await Notification.create({
     userId: booking.hostId,
@@ -185,6 +196,7 @@ async function checkout(bookingId, { photo } = {}) {
 
   let earlyRefund = 0;
   let hostPayout = booking.hostEarning;
+  const confirmedHostEarning = booking.hostEarning;
   const spotDoc = await Spot.findById(booking.spotId);
   if (booking.hostEarlyReturnAt && now < new Date(booking.endTime).getTime() && spotDoc) {
     const unusedHours = Math.max(1, Math.ceil((new Date(booking.endTime).getTime() - now) / 3600000));
@@ -203,6 +215,7 @@ async function checkout(bookingId, { photo } = {}) {
   );
   if (released) {
     await User.findByIdAndUpdate(booking.hostId, { $inc: { walletBalance: hostPayout } });
+    await recordRelease(booking);
     await Notification.create({
       userId: booking.hostId,
       type: 'earning',
@@ -214,6 +227,7 @@ async function checkout(bookingId, { photo } = {}) {
   if (earlyRefund > 0) {
     await Payment.create({ bookingId: booking._id, userId: booking.driverId, method: 'wallet', amount: earlyRefund, status: 'refunded', meta: { reason: 'host early return' } });
     await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: earlyRefund } });
+    await recordRefund(booking, earlyRefund, 'host_early_return', { hostEarning: RUPEE(Math.max(0, confirmedHostEarning - hostPayout)) });
     notify(booking.driverId, { type: 'refund', title: 'Partial refund', body: `₹${earlyRefund} refunded for the host's early return.` });
   }
   if (overstayIncrement > 0) {
@@ -263,6 +277,7 @@ async function cancelBooking(bookingId, userId, role) {
   if (refund > 0) {
     await Payment.create({ bookingId: booking._id, userId: booking.driverId, method: 'wallet', amount: refund, status: 'refunded', meta: { reason: 'cancellation refund' } });
     await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: refund } });
+    await recordRefund(booking, refund, 'cancellation');
   }
   if (isHostCancel) {
     const host = await User.findById(booking.hostId);

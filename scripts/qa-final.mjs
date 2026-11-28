@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const root = path.resolve('.');
 const serverDir = path.join(root, 'server');
-const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function waitFor(url, label, timeoutMs = 60000) {
@@ -23,8 +23,8 @@ const server = spawn(process.execPath, ['src/index.js'], {
   env: { ...process.env, NODE_ENV: 'development', PORT: '4000', AUTH_LIMIT_MAX: '1000', DEMO_VIEWERS: 'false', SEED_DEMO: 'true' },
   stdio: 'ignore',
 });
-const client = spawn(process.execPath, [npmCli, 'run', 'dev', '--workspace', 'client'], {
-  cwd: root,
+const client = spawn(process.execPath, [viteBin, '--port', '5173', '--host'], {
+  cwd: path.join(root, 'client'),
   env: { ...process.env, NODE_ENV: 'development' },
   stdio: 'ignore',
 });

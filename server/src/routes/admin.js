@@ -1,15 +1,16 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const { auth, publicUser } = require('./auth');
+const { hasPermission, requirePermission, requireAnyPermission } = require('../permissions');
 const { User, Spot, Booking, Dispute, Payment } = require('../models');
 const { RUPEE, escapeRegex } = require('../utils');
 
 function adminOnly(req, res, next) {
-  if (req.user?.role !== 'admin') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Admin only' } });
+  if (!req.user || !hasPermission(req.user, 'admin:access')) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Admin only' } });
   next();
 }
 
-router.get('/stats', auth, adminOnly, async (req, res) => {
+router.get('/stats', auth, adminOnly, requirePermission('admin:read'), async (req, res) => {
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
   const activeBookingIds = await Booking.find({ status: { $in: ['confirmed', 'checkedIn'] } }).distinct('_id');
@@ -29,14 +30,14 @@ router.get('/stats', auth, adminOnly, async (req, res) => {
   });
 });
 
-router.get('/spots', auth, adminOnly, async (req, res) => {
+router.get('/spots', auth, adminOnly, requirePermission('admin:read'), async (req, res) => {
   const status = req.query.status || 'pending';
   const q = req.query.q ? { $or: [{ title: new RegExp(escapeRegex(req.query.q), 'i') }, { address: new RegExp(escapeRegex(req.query.q), 'i') }, { buildingName: new RegExp(escapeRegex(req.query.q), 'i') }] } : {};
   const spots = await Spot.find({ ...q, ...(status !== 'all' ? { status } : {}) }).sort({ createdAt: -1 }).limit(100).populate('hostId', 'name phone');
   res.json({ spots: spots.map((s) => ({ ...s.toJSON(), host: s.hostId })) });
 });
 
-router.patch('/spots/:id/approve', auth, adminOnly, async (req, res) => {
+router.patch('/spots/:id/approve', auth, adminOnly, requirePermission('spots:approve'), async (req, res) => {
   const spot = await Spot.findById(req.params.id);
   if (!spot) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Spot not found' } });
   spot.status = req.body.status === 'rejected' ? 'rejected' : 'approved';
@@ -44,29 +45,29 @@ router.patch('/spots/:id/approve', auth, adminOnly, async (req, res) => {
   res.json({ spot });
 });
 
-router.get('/users', auth, adminOnly, async (req, res) => {
+router.get('/users', auth, adminOnly, requirePermission('admin:read'), async (req, res) => {
   const q = req.query.q ? { $or: [{ name: new RegExp(escapeRegex(req.query.q), 'i') }, { phone: new RegExp(escapeRegex(req.query.q), 'i') }] } : {};
   const users = await User.find(q).sort({ createdAt: -1 }).limit(100);
   res.json({ users });
 });
 
-router.patch('/users/:id/block', auth, adminOnly, async (req, res) => {
+router.patch('/users/:id/block', auth, adminOnly, requirePermission('users:block'), async (req, res) => {
   const user = await User.findByIdAndUpdate(req.params.id, { blocked: req.body.blocked }, { new: true });
   if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
   res.json({ user: publicUser(user) });
 });
 
-router.get('/bookings/live', auth, adminOnly, async (req, res) => {
+router.get('/bookings/live', auth, adminOnly, requirePermission('admin:read'), async (req, res) => {
   const bookings = await Booking.find({ status: { $in: ['confirmed', 'checkedIn', 'hold'] } }).sort({ startTime: 1 }).populate('spotId', 'title address lat lng city').populate('driverId', 'name phone').populate('hostId', 'name');
   res.json({ bookings });
 });
 
-router.get('/disputes', auth, adminOnly, async (req, res) => {
+router.get('/disputes', auth, adminOnly, requirePermission('admin:read'), async (req, res) => {
   const disputes = await Dispute.find().sort({ createdAt: -1 }).limit(100).populate('bookingId').populate('raisedBy', 'name');
   res.json({ disputes });
 });
 
-router.patch('/disputes/:id', auth, adminOnly, async (req, res) => {
+router.patch('/disputes/:id', auth, adminOnly, requireAnyPermission(['disputes:resolve', 'finance:refund']), async (req, res) => {
   const dispute = await Dispute.findById(req.params.id);
   if (!dispute) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Dispute not found' } });
   const schema = z.object({ status: z.enum(['resolved', 'rejected']), refundAmount: z.number().optional(), adminNote: z.string().optional() });

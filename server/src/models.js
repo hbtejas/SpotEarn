@@ -10,7 +10,8 @@ const userSchema = new mongoose.Schema(
     phone: { type: String, required: true, unique: true, index: true },
     email: { type: String, lowercase: true, trim: true },
     googleId: { type: String },
-    role: { type: String, enum: ['driver', 'host', 'admin'], default: 'driver' },
+    role: { type: String, enum: ['driver', 'host', 'admin', 'building_manager', 'org_admin', 'support', 'finance', 'guard'], default: 'driver' },
+    permissions: { type: [String], default: [] },
     vehicleNumber: { type: String },
     vehicleType: { type: String, enum: VEHICLE_TYPES },
     walletBalance: { type: Number, default: 0 },
@@ -31,6 +32,11 @@ const spotSchema = new mongoose.Schema({
   title: { type: String, required: true },
   address: { type: String, required: true },
   city: { type: String, required: true, index: true },
+  cityId: { type: mongoose.Schema.Types.ObjectId, ref: 'City', index: true },
+  localityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Locality', index: true },
+  buildingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Building', index: true },
+  organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+  timezone: { type: String, default: 'Asia/Kolkata' },
   locality: { type: String },
   location: {
     type: { type: String, enum: ['Point'], default: 'Point' },
@@ -173,6 +179,136 @@ const spotLockSchema = new mongoose.Schema({
   expiresAt: { type: Date, index: { expireAfterSeconds: 0 } },
 });
 
+const citySchema = new mongoose.Schema({
+  name: { type: String, required: true, unique: true, trim: true },
+  state: { type: String, default: '' },
+  timezone: { type: String, default: 'Asia/Kolkata' },
+  isActive: { type: Boolean, default: true },
+}, { timestamps: true });
+
+const localitySchema = new mongoose.Schema({
+  cityId: { type: mongoose.Schema.Types.ObjectId, ref: 'City', required: true, index: true },
+  name: { type: String, required: true, trim: true },
+  center: { lat: Number, lng: Number },
+  isActive: { type: Boolean, default: true },
+}, { timestamps: true });
+localitySchema.index({ cityId: 1, name: 1 }, { unique: true });
+
+const organizationSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  status: { type: String, enum: ['active', 'suspended'], default: 'active' },
+  settings: mongoose.Schema.Types.Mixed,
+}, { timestamps: true });
+
+const buildingSchema = new mongoose.Schema({
+  organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+  hostId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+  cityId: { type: mongoose.Schema.Types.ObjectId, ref: 'City', required: true, index: true },
+  localityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Locality', index: true },
+  name: { type: String, required: true },
+  address: { type: String, required: true },
+  location: { type: { type: String, enum: ['Point'], default: 'Point' }, coordinates: { type: [Number], required: true } },
+  lat: Number,
+  lng: Number,
+  capacity: { type: Number, default: 1, min: 1 },
+  autoSchedule: { start: { type: String, default: '00:00' }, end: { type: String, default: '23:59' }, days: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] } },
+  societyRules: { type: [String], default: [] },
+  status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved', index: true },
+}, { timestamps: true });
+buildingSchema.index({ location: '2dsphere' });
+
+const membershipSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true, index: true },
+  buildingIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Building' }], default: [] },
+  role: { type: String, enum: ['org_admin', 'building_manager', 'support', 'finance', 'guard'], required: true },
+  permissions: { type: [String], default: [] },
+  status: { type: String, enum: ['active', 'suspended'], default: 'active' },
+}, { timestamps: true });
+membershipSchema.index({ userId: 1, organizationId: 1 }, { unique: true });
+
+const refreshSessionSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true, index: true },
+  family: { type: String, required: true, index: true },
+  expiresAt: Date,
+  revokedAt: Date,
+  replacedBy: String,
+  userAgent: String,
+  ip: String,
+}, { timestamps: true });
+refreshSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const idempotencyKeySchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  scope: { type: String, required: true },
+  key: { type: String, required: true },
+  requestHash: String,
+  status: { type: String, enum: ['pending', 'completed'], default: 'pending' },
+  statusCode: Number,
+  response: mongoose.Schema.Types.Mixed,
+  expiresAt: Date,
+}, { timestamps: true });
+idempotencyKeySchema.index({ userId: 1, scope: 1, key: 1 }, { unique: true });
+idempotencyKeySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+const outboxEventSchema = new mongoose.Schema({
+  type: { type: String, required: true, index: true },
+  payload: mongoose.Schema.Types.Mixed,
+  status: { type: String, enum: ['pending', 'processing', 'dispatched', 'failed'], default: 'pending', index: true },
+  attempts: { type: Number, default: 0 },
+  availableAt: { type: Date, default: Date.now, index: true },
+  dispatchedAt: Date,
+  lastError: String,
+}, { timestamps: true });
+
+const ledgerEntrySchema = new mongoose.Schema({
+  transactionId: { type: String, required: true, index: true },
+  sequence: { type: Number, required: true },
+  account: { type: String, required: true, index: true },
+  debit: { type: Number, default: 0 },
+  credit: { type: Number, default: 0 },
+  currency: { type: String, default: 'INR' },
+  bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', index: true },
+  paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', index: true },
+  payoutId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payout', index: true },
+  meta: mongoose.Schema.Types.Mixed,
+}, { timestamps: true });
+ledgerEntrySchema.index({ transactionId: 1, sequence: 1 }, { unique: true });
+
+const auditEventSchema = new mongoose.Schema({
+  actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+  action: { type: String, required: true, index: true },
+  resourceType: { type: String, required: true },
+  resourceId: String,
+  before: mongoose.Schema.Types.Mixed,
+  after: mongoose.Schema.Types.Mixed,
+  ip: String,
+  userAgent: String,
+  meta: mongoose.Schema.Types.Mixed,
+}, { timestamps: true });
+
+const guardDeviceSchema = new mongoose.Schema({
+  buildingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Building', required: true, index: true },
+  organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
+  name: { type: String, required: true },
+  deviceKeyHash: { type: String, unique: true, sparse: true },
+  pairingCodeHash: { type: String },
+  pairingExpiresAt: Date,
+  status: { type: String, enum: ['pending', 'active', 'revoked'], default: 'pending' },
+  lastSeenAt: Date,
+}, { timestamps: true });
+
+const webhookEventSchema = new mongoose.Schema({
+  provider: { type: String, required: true, index: true },
+  eventId: { type: String, required: true },
+  payload: mongoose.Schema.Types.Mixed,
+  status: { type: String, enum: ['received', 'processed', 'failed'], default: 'received', index: true },
+  processedAt: Date,
+  error: String,
+}, { timestamps: true });
+webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
+
 module.exports = {
   User: mongoose.model('User', userSchema),
   Spot: mongoose.model('Spot', spotSchema),
@@ -185,6 +321,18 @@ module.exports = {
   Notification: mongoose.model('Notification', notificationSchema),
   Otp: mongoose.model('Otp', otpSchema),
   SpotLock: mongoose.model('SpotLock', spotLockSchema),
+  City: mongoose.model('City', citySchema),
+  Locality: mongoose.model('Locality', localitySchema),
+  Organization: mongoose.model('Organization', organizationSchema),
+  Building: mongoose.model('Building', buildingSchema),
+  Membership: mongoose.model('Membership', membershipSchema),
+  RefreshSession: mongoose.model('RefreshSession', refreshSessionSchema),
+  IdempotencyKey: mongoose.model('IdempotencyKey', idempotencyKeySchema),
+  OutboxEvent: mongoose.model('OutboxEvent', outboxEventSchema),
+  LedgerEntry: mongoose.model('LedgerEntry', ledgerEntrySchema),
+  AuditEvent: mongoose.model('AuditEvent', auditEventSchema),
+  GuardDevice: mongoose.model('GuardDevice', guardDeviceSchema),
+  WebhookEvent: mongoose.model('WebhookEvent', webhookEventSchema),
   VEHICLE_TYPES,
   BOOKING_STATUSES,
 };

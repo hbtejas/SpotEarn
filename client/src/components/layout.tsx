@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { useI18n } from '../lib/i18n';
-import { connectSocket, disconnectSocket, useSocketEvent } from '../lib/socket';
+import { connectSocket, disconnectSocket, getSocket, useSocketEvent } from '../lib/socket';
 import { Modal } from './ui';
 import LogoMark from './LogoMark';
 import { cn } from '../lib/cn';
@@ -112,8 +112,20 @@ export function AppShell() {
 
   useEffect(() => {
     const onUnauthorized = () => { logout(); navigate('/auth'); };
+    const onTokenRefreshed = (event: Event) => {
+      const token = (event as CustomEvent<{ token: string }>).detail?.token;
+      const socket = getSocket();
+      if (socket && token) {
+        socket.auth = { token };
+        if (socket.connected) socket.disconnect().connect();
+      }
+    };
     window.addEventListener('spotearn:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('spotearn:unauthorized', onUnauthorized);
+    window.addEventListener('spotearn:token-refreshed', onTokenRefreshed as EventListener);
+    return () => {
+      window.removeEventListener('spotearn:unauthorized', onUnauthorized);
+      window.removeEventListener('spotearn:token-refreshed', onTokenRefreshed as EventListener);
+    };
   }, [logout, navigate]);
 
   useEffect(() => {
@@ -137,6 +149,8 @@ export function AppShell() {
   useSocketEvent<any>('spot_listed', () => qc.invalidateQueries({ queryKey: ['nearby'] }));
 
   const handleLogout = () => {
+    const refreshToken = localStorage.getItem('spotearn_refresh_token');
+    api.post('/auth/logout', { refreshToken }).catch(() => {});
     disconnectSocket();
     logout();
     qc.clear();

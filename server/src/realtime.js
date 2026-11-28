@@ -1,6 +1,8 @@
 const { Server } = require('socket.io');
+const { createAdapter } = require('@socket.io/redis-adapter');
 const config = require('./config');
 const { tokenFor } = require('./utils');
+const { getSocketClients } = require('./redis');
 
 const viewers = new Map(); // spotId -> Set<socket.id>
 const socketsByUser = new Map();
@@ -34,6 +36,11 @@ function init(server) {
   });
 
   global.io = io;
+  const redisClients = getSocketClients();
+  if (redisClients) {
+    io.adapter(createAdapter(redisClients.pubClient, redisClients.subClient));
+    console.log('[realtime] Redis adapter enabled');
+  }
 
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;

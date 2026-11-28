@@ -4,16 +4,18 @@ const { auth } = require('./auth');
 const { Booking, Message } = require('../models');
 const { createHold, confirmBooking, checkin, checkout, cancelBooking, extendBooking, hostEarlyReturn, addReview } = require('../services/booking.service');
 const { emitBooking } = require('../realtime');
+const { idempotency } = require('../middleware/idempotency');
+const { hasPermission } = require('../permissions');
 
 async function participant(req, res) {
   const booking = await Booking.findById(req.params.id);
   if (!booking) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Booking not found' } }); return null; }
-  const allowed = [String(booking.driverId), String(booking.hostId)].includes(String(req.user.userId)) || req.user.role === 'admin';
+  const allowed = [String(booking.driverId), String(booking.hostId)].includes(String(req.user.userId)) || hasPermission(req.user, 'admin:access');
   if (!allowed) { res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } }); return null; }
   return booking;
 }
 
-router.post('/hold', auth, async (req, res) => {
+router.post('/hold', auth, idempotency('booking:hold'), async (req, res) => {
   const schema = z.object({ spotId: z.string().min(1), startTime: z.string().min(1), endTime: z.string().min(1), type: z.enum(['hourly', 'fullDay', 'monthly']), vehicleNumber: z.string().optional(), autoRenew: z.boolean().optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
@@ -26,7 +28,7 @@ router.post('/hold', auth, async (req, res) => {
   }
 });
 
-router.post('/confirm', auth, async (req, res) => {
+router.post('/confirm', auth, idempotency('booking:confirm'), async (req, res) => {
   const schema = z.object({
     bookingId: z.string().min(1),
     method: z.enum(['upi', 'card', 'wallet', 'razorpay']).default('wallet'),
@@ -76,7 +78,7 @@ router.post('/:id/checkin', auth, async (req, res) => {
   }
 });
 
-router.post('/:id/checkout', auth, async (req, res) => {
+router.post('/:id/checkout', auth, idempotency('booking:checkout'), async (req, res) => {
   const authBooking = await participant(req, res);
   if (!authBooking) return;
   try {
@@ -87,7 +89,7 @@ router.post('/:id/checkout', auth, async (req, res) => {
   }
 });
 
-router.post('/:id/extend', auth, async (req, res) => {
+router.post('/:id/extend', auth, idempotency('booking:extend'), async (req, res) => {
   const schema = z.object({ minutes: z.enum([30, 60]) });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Choose 30 or 60 minutes' } });
@@ -99,7 +101,7 @@ router.post('/:id/extend', auth, async (req, res) => {
   }
 });
 
-router.post('/:id/cancel', auth, async (req, res) => {
+router.post('/:id/cancel', auth, idempotency('booking:cancel'), async (req, res) => {
   try {
     const booking = await cancelBooking(req.params.id, req.user.userId, req.user.role);
     res.json({ booking });

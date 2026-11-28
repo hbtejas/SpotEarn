@@ -59,7 +59,7 @@ export default function AuthPage() {
         vehicleType: quickPhone ? undefined : vehicleType,
         role: quickPhone ? (quickPhone === '9876543210' ? 'host' : quickPhone === '9000000000' ? undefined : 'driver') : role,
       });
-      setAuth(data.token, data.user);
+      setAuth(data.token, data.user, data.refreshToken);
       toast.success(`Welcome, ${data.user.name.split(' ')[0]}!`);
       if (data.user.role === 'admin') navigate('/admin');
       else navigate(target);
@@ -79,7 +79,7 @@ export default function AuthPage() {
     setBusy(true);
     try {
       const { data } = await api.post('/auth/google-mock', { name: 'Google Guest' });
-      setAuth(data.token, data.user);
+      setAuth(data.token, data.user, data.refreshToken);
       toast.success('Signed in with Google (demo)');
       navigate(target);
     } catch (err) { toast.error(getErrorMessage(err)); }

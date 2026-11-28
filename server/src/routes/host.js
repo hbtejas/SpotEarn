@@ -4,6 +4,7 @@ const { auth } = require('./auth');
 const { User, Spot, Booking, Payment, Payout, Notification } = require('../models');
 const { moneyBreakdown, RUPEE } = require('../utils');
 const { emitToUser } = require('../realtime');
+const { recordPayout } = require('../services/ledger.service');
 
 router.get('/earnings', auth, async (req, res) => {
   const user = await User.findById(req.user.userId);
@@ -42,11 +43,15 @@ const payoutSchema = z.object({ amount: z.number().positive(), upiId: z.string()
 router.post('/payouts', auth, async (req, res) => {
   const parsed = payoutSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Valid amount and UPI ID required' } });
-  const user = await User.findById(req.user.userId);
-  if (user.walletBalance < parsed.data.amount) return res.status(400).json({ error: { code: 'INSUFFICIENT_FUNDS', message: 'Wallet balance too low' } });
+  const user = await User.findOneAndUpdate(
+    { _id: req.user.userId, walletBalance: { $gte: parsed.data.amount } },
+    { $inc: { walletBalance: -parsed.data.amount } },
+    { new: true }
+  );
+  if (!user) return res.status(400).json({ error: { code: 'INSUFFICIENT_FUNDS', message: 'Wallet balance too low' } });
   const payout = await Payout.create({ hostId: req.user.userId, ...parsed.data });
-  await User.findByIdAndUpdate(req.user.userId, { $inc: { walletBalance: -parsed.data.amount } });
-  emitToUser(req.user.userId, 'wallet_updated', { walletBalance: user.walletBalance - parsed.data.amount });
+  await recordPayout(payout);
+  emitToUser(req.user.userId, 'wallet_updated', { walletBalance: user.walletBalance });
   res.json({ payout });
 });
 

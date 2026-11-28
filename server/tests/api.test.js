@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setup, reset, close, makeUser, makeSpot, tokenFor, futureRange, phone } = require('./helpers');
 const { app } = require('../src/index');
-const { User, Spot, Booking, Payment, Dispute, Review, Message } = require('../src/models');
+const { User, Spot, Booking, Payment, Dispute, Review, LedgerEntry } = require('../src/models');
 
 beforeEach(async () => { await setup(); });
 after(async () => { await close(); });
@@ -33,8 +33,25 @@ test('OTP authentication and blocked-account enforcement', async () => {
   assert.equal(blockedRes.body.error.code, 'ACCOUNT_BLOCKED');
 });
 
-test('profile validation rejects invalid vehicle types', async () => {
-  const user = await makeUser();
+test('refresh tokens rotate and detect reuse', async () => {
+  await request(app).post('/api/auth/send-otp').send({ phone: '9876500011' });
+  const verified = await request(app).post('/api/auth/verify-otp').send({ phone: '9876500011', otp: '123456', name: 'Refresh User' });
+  assert.equal(verified.status, 200);
+  assert.ok(verified.body.refreshToken);
+  const firstRefresh = await request(app).post('/api/auth/refresh').send({ refreshToken: verified.body.refreshToken });
+  assert.equal(firstRefresh.status, 200);
+  assert.ok(firstRefresh.body.token);
+  assert.notEqual(firstRefresh.body.refreshToken, verified.body.refreshToken);
+
+  const reuse = await request(app).post('/api/auth/refresh').send({ refreshToken: verified.body.refreshToken });
+  assert.equal(reuse.status, 401);
+  assert.equal(reuse.body.error.code, 'REFRESH_REUSED');
+
+  const familyRevoked = await request(app).post('/api/auth/refresh').send({ refreshToken: firstRefresh.body.refreshToken });
+  assert.equal(familyRevoked.status, 401);
+});
+
+test('profile validation rejects invalid vehicle types', async () => {  const user = await makeUser();
   const res = await request(app).patch('/api/auth/me').set(auth(tokenFor(user))).send({ vehicleType: 'rocket' });
   assert.equal(res.status, 400);
   const ok = await request(app).patch('/api/auth/me').set(auth(tokenFor(user))).send({ vehicleType: 'suv' });
@@ -120,6 +137,29 @@ test('booking engine: conflict, payment failure, confirm, check-in, checkout, re
   assert.equal(cancel.body.booking.refundAmount, confirm2.body.booking.totalAmount);
   const walletAfter = (await User.findById(driver._id)).walletBalance;
   assert.ok(Math.abs(walletAfter - (walletBefore + confirm2.body.booking.totalAmount)) < 0.01);
+
+  const ledger = await LedgerEntry.find({ bookingId: hold.body.booking._id });
+  const debits = ledger.reduce((sum, entry) => sum + entry.debit, 0);
+  const credits = ledger.reduce((sum, entry) => sum + entry.credit, 0);
+  assert.equal(Math.round(debits * 100), Math.round(credits * 100));
+  assert.ok(ledger.some((entry) => entry.account === 'host_wallet' && entry.credit > 0));
+  const refundLedger = await LedgerEntry.find({ transactionId: `booking-refund:${hold2.body.booking._id}:cancellation` });
+  assert.equal(Math.round(refundLedger.reduce((sum, entry) => sum + entry.debit, 0) * 100), Math.round(refundLedger.reduce((sum, entry) => sum + entry.credit, 0) * 100));
+});
+
+test('idempotency keys prevent duplicate holds', async () => {
+  const driver = await makeUser({ walletBalance: 1000 });
+  const host = await makeUser({ role: 'host' });
+  const spot = await makeSpot(host);
+  const range = futureRange(2);
+  const body = { spotId: String(spot._id), ...range, type: 'hourly' };
+  const key = 'test-hold-idempotency-key';
+  const first = await request(app).post('/api/bookings/hold').set(auth(tokenFor(driver))).set('Idempotency-Key', key).send(body);
+  const second = await request(app).post('/api/bookings/hold').set(auth(tokenFor(driver))).set('Idempotency-Key', key).send(body);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(String(first.body.booking._id), String(second.body.booking._id));
+  assert.equal(await Booking.countDocuments({ spotId: spot._id }), 1);
 });
 
 test('admin-only operations, approvals, blocking, and dispute refunds', async () => {

@@ -7,6 +7,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const { connect, close } = require('./db');
+const { closeRedis } = require('./redis');
 const { User, Spot } = require('./models');
 const { seed } = require('./seed');
 const { init } = require('./realtime');
@@ -77,6 +78,7 @@ async function start() {
 async function shutdown() {
   try {
     await close();
+    await closeRedis();
     server?.close();
   } catch (err) {
     console.error('[server] shutdown error', err);

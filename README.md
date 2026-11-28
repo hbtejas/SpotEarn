@@ -87,6 +87,20 @@ CSS 3D/Framer Motion parking-lot diorama (no WebGL or new dependencies) with red
 and touch-device fallbacks. The SpotEarn mark is an inline SVG reused across the app, favicon,
 and PWA icons.
 
+## Production scale setup
+
+The repo now contains the first production-scale foundation:
+
+- `infra/terraform/` provisions the AWS Mumbai VPC, ECS Fargate services (API, realtime, worker), ALB, multi-AZ ElastiCache Redis, ECR, IAM, and logs. Atlas is external and must be connected with a private endpoint/peering.
+- `server/src/migrations/normalize.js` (`npm run migrate:normalize --workspace server`) backfills City/Locality/Building references using the expand–contract strategy.
+- `server/src/redis.js` enables distributed spot locks and the Socket.io Redis adapter when `REDIS_URL` is set; local mode falls back to Mongo locks.
+- Rotating refresh sessions (`/api/auth/refresh`, `/api/auth/sessions`, `/api/auth/logout`) and RBAC permissions are implemented. Access tokens default to 7 days locally and 15 minutes in production.
+- Idempotency keys protect booking mutations; a double-entry ledger records confirmations, releases, refunds, and payouts.
+- `load/k6-search-hold.js` defines k6 search/hold scenarios.
+- `.github/workflows/deploy.yml` builds and rolls the ECS services via GitHub OIDC.
+
+Before enabling real production, configure AWS OIDC/ECR/Terraform backend, Atlas private connectivity, Redis auth, MSG91/Twilio, Razorpay Route linked accounts, Cloudinary, FCM, and the OIDC admin SSO provider. `SEED_DEMO=false` is required for production.
+
 ## Testing and QA
 
 ```bash

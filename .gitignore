@@ -8,3 +8,8 @@ dist/
 .vite/
 coverage/
 shots/
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/*.tfvars
+.kilo/
