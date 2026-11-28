@@ -1,0 +1,149 @@
+# SpotEarn
+
+Your empty parking should earn for you.
+
+SpotEarn is a full-stack, real-time parking-sharing marketplace built for India. Individual
+hosts toggle a slot LIVE from the app, nearby verified drivers book it for an hour, a full
+day, or a monthly pass, and the host's wallet is credited after checkout. Office buildings
+can list 100+ shared spots in bulk with a night mode for residents.
+
+## Quick start (local)
+
+```bash
+npm install
+npm run dev
+```
+
+- Client: http://localhost:5173
+- Server: http://localhost:4000 (health: `/api/health`)
+- MongoDB: if `server/.env` does not define `MONGODB_URI`, the server boots an in-memory
+  replica set automatically (data resets on restart). Point `MONGODB_URI` at a MongoDB
+  Atlas free cluster (or local `mongodb://localhost:27017/spotearn`) to persist data.
+  The first in-memory start downloads the MongoDB binary (~600 MB) into the
+  `mongodb-memory-server` cache; subsequent starts are fast.
+
+Seed data is created automatically on the first empty start. To force a reseed:
+
+```bash
+npm run seed --workspace server -- --force
+# or: npm run seed (skips when users exist)
+```
+
+## Demo accounts (OTP 123456)
+
+| Role   | Phone      |
+| ------ | ---------- |
+| Host   | 9876543210 |
+| Driver | 9123456789 |
+| Admin  | 9000000000 |
+
+Use the quick-login buttons on the auth page. Google login is mocked. Payments are mock
+UPI / mock Razorpay / wallet — a "Simulate payment failure" toggle lets you exercise the
+failed-payment path safely. No real SMS, KYC or money moves in demo mode.
+
+Demo tooling:
+- Guard console (no login): http://localhost:5173/guard
+- Admin dashboard: http://localhost:5173/admin (requires the admin login above)
+
+## What's inside
+
+```
+server/   Express + Mongoose + Socket.io API, booking engine, cron jobs, seed
+client/   React + Vite + TypeScript + Tailwind + Framer Motion + Leaflet + PWA
+```
+
+Key flows:
+
+- **Search:** map/list, filters (vehicle type, covered, CCTV, EV, price, radius,
+  monthly-only), live viewer counts, spots vanish for everyone the moment they are
+  booked or unlisted (Socket.io rooms per city/spot).
+- **Booking:** hourly (min 1h), full day (10–18), monthly; live price breakdown
+  (base + 12% fee + 18% GST on the fee); 5-minute hold with countdown; wallet/UPI/
+  Razorpay(mock or real test keys); QR entry pass + 4-digit gate OTP.
+- **Host:** big animated LISTED/NOT LISTED toggle, smart schedule (auto list/unlist),
+  bulk capacity listings for buildings with night mode, earnings chart with count-up
+  and confetti, wallet + payouts + transactions.
+- **Gate:** guard scans QR (camera) or types token + OTP; verified state goes green
+  for everyone instantly; offline verifications queue locally and sync later.
+- **Ops:** no-show auto-cancel with 50% refund, overstay ₹50 per 30 min, host early
+  return with 30-minute vacate window, refunds (100% >2h, 80% <2h, host-cancel 100%),
+  reviews, disputes, admin approvals/blocking/revenue.
+
+### Money model
+
+Driver pays `base + 12% fee + 18% GST on the fee`. The host keeps the full base
+(`hostEarning = base`); the platform keeps the fee and remits GST. Example on ₹150:
+fee ₹18, GST ₹3.24, driver total ₹171.24, host receives ₹150.
+
+## UI system
+
+The interface uses a JustPark-first marketplace structure with CRED-style editorial scale: a light
+mint canvas, white surfaces, black editorial bands, one green accent, soft radii, and restrained
+motion. Poppins handles headings and UI labels, Nunito Sans handles body copy, and Times New Roman
+is reserved for editorial emphasis. Tokens live in `client/tailwind.config.js` and
+`client/src/lib/design-tokens.ts`; the shared primitives and their focus/disabled/error states live
+in `client/src/components/ui.tsx`. The app is intentionally light-only. The public hero uses a
+CSS 3D/Framer Motion parking-lot diorama (no WebGL or new dependencies) with reduced-motion
+and touch-device fallbacks. The SpotEarn mark is an inline SVG reused across the app, favicon,
+and PWA icons.
+
+## Testing and QA
+
+```bash
+npm run typecheck
+npm test
+npm run build
+```
+
+One-command full release QA (starts both services and runs every browser/API check):
+
+```bash
+node scripts/qa-final.mjs
+```
+
+Or run individual checks (require a running app and Chrome; set `CHROME_PATH` if Chrome is
+installed in a non-standard location):
+
+```bash
+node scripts/hero-audit.mjs
+node scripts/ui-smoke.mjs
+node scripts/booking-ui.mjs
+node scripts/axe-audit.mjs
+node scripts/axe-extra.mjs
+node scripts/responsive-audit.mjs
+node scripts/release-check.mjs
+```
+
+`npm test` now runs pricing, API/integration, permission, admin, and Socket.io tests.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on GitHub: install, typecheck, build, all tests, Chrome
+setup, and the full browser QA suite (`npm run test:qa`). It does not deploy.
+
+Manual realtime smoke test: open two browsers, log in as host in one and driver in the
+other. Toggle a spot off (host) and watch it disappear for the driver; place a hold as
+the driver and confirm the QR/OTP pass; check in from `/guard` with the OTP and see the
+green state in the driver's tab; check out and watch the host's earnings chart update.
+
+## Deployable demo (Vercel + Render + Atlas)
+
+1. **Atlas:** create a free M0 cluster, a database user, and allow access from Render
+   (`0.0.0.0/0` only for a public demo). Copy the `mongodb+srv://…` URI.
+2. **Render:** deploy with `render.yaml`. Set `MONGODB_URI`, a random `JWT_SECRET`
+   (32+ characters), and `CLIENT_ORIGIN` to the final Vercel URL. The blueprint sets
+   `NODE_ENV=production`, `SEED_DEMO=true`, `DEMO_VIEWERS=false`, `RUN_JOBS=true`, and
+   `MOCK_OTP=123456`. The server fails fast if production vars are missing and
+   `/api/health` returns 200 only when MongoDB is connected.
+3. **Vercel:** import the repo with root directory `client/`. Add `VITE_API_URL` and
+   `VITE_SOCKET_URL` pointing at the Render URL, then deploy. The SPA rewrite and PWA
+   manifest are preconfigured.
+4. **Verify:** run the guest quick search, sign in with a demo account, and complete
+   booking → QR/OTP → checkout. Confirm Render `/api/health` reports `status: "ok"`
+   and `memoryMode: false`.
+5. **Blank app:** set `SEED_DEMO=false` before first start to skip demo data.
+
+Local development needs no `.env`: it uses an in-memory MongoDB replica set and seeds
+demo data automatically. Mock OTP and mock payments are intentional for the demo.
+
+Environment templates: `server/.env.example`, `client/.env.example`.

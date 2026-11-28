@@ -1,0 +1,92 @@
+require('express-async-errors');
+require('dotenv').config();
+const config = require('./config');
+const mongoose = require('mongoose');
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const rateLimit = require('express-rate-limit');
+const { connect, close } = require('./db');
+const { User, Spot } = require('./models');
+const { seed } = require('./seed');
+const { init } = require('./realtime');
+const { startJobs: startJobFn } = require('./jobs');
+const authRoutes = require('./routes/auth').router;
+const spotRoutes = require('./routes/spots').router;
+const bookingRoutes = require('./routes/bookings').router;
+const hostRoutes = require('./routes/host').router;
+const adminRoutes = require('./routes/admin').router;
+const guardRoutes = require('./routes/guard').router;
+const paymentRoutes = require('./routes/payments').router;
+const extrasRoutes = require('./routes/extras').router;
+
+const app = express();
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173', credentials: true }));
+app.use(express.json({ limit: '12mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+const authLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: config.authLimitMax, standardHeaders: true, legacyHeaders: false });
+app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/spots', spotRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/host', hostRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/guard', guardRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api', extrasRoutes);
+
+app.get('/api/health', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  const payload = {
+    status: dbReady ? 'ok' : 'degraded',
+    db: dbReady,
+    memoryMode: !process.env.MONGODB_URI,
+    seedMode: config.seedDemo,
+    demoViewers: config.demoViewers,
+  };
+  res.status(dbReady ? 200 : 503).json(payload);
+});
+
+app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
+
+app.use((err, req, res, next) => {
+  const status = err.status || (err.name === 'CastError' ? 400 : 500);
+  if (res.headersSent) return next(err);
+  res.status(status).json({ error: { code: err.code || (err.name === 'CastError' ? 'BAD_ID' : 'SERVER_ERROR'), message: err.message || 'Server error' } });
+});
+
+let server;
+async function start() {
+  try {
+    await connect();
+    if (config.seedDemo && (await User.countDocuments()) === 0) {
+      console.log('[seed] empty database, seeding demo data...');
+      await seed();
+    }
+    console.log(`[server] env=${config.nodeEnv} db=${process.env.MONGODB_URI ? 'atlas' : 'memory'} jobs=${config.runJobs} seed=${config.seedDemo} cors=${config.clientOrigin}`);
+    server = app.listen(config.port, () => console.log(`[server] listening on ${config.port}`));
+    init(server);
+    startJobFn();
+  } catch (err) {
+    console.error('[server] failed to start:', err);
+    process.exit(1);
+  }
+}
+
+async function shutdown() {
+  try {
+    await close();
+    server?.close();
+  } catch (err) {
+    console.error('[server] shutdown error', err);
+  }
+  process.exit(0);
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+if (require.main === module) start();
+
+module.exports = { app, start, close };

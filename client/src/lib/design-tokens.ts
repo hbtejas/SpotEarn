@@ -1,0 +1,15 @@
+export const designTokens = {
+  canvas: '#F0F9F2',
+  surface: '#FFFFFF',
+  tint: '#E3F6E6',
+  ink: '#000000',
+  ink2: '#384250',
+  ink3: '#999999',
+  line: '#E6E6E6',
+  lineSoft: '#EFEFEF',
+  accent: '#1FA637',
+  disabled: '#CCCCCC',
+  onDark: '#FFFFFF',
+  radius: { sm: 5, md: 8, pill: 15, card: 16, modal: 19 },
+  shadow: '0 2px 4px rgba(0, 0, 0, 0.2)',
+} as const;

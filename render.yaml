@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: spotearn-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: "production"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: RUN_JOBS
+        value: "true"
+      - key: DEMO_VIEWERS
+        value: "false"
+      - key: SEED_DEMO
+        value: "true"
+      - key: MOCK_OTP
+        value: "123456"
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false

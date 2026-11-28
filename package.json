@@ -1,0 +1,29 @@
+{
+  "name": "spotearn",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SpotEarn - real-time parking sharing for India",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev --workspace server\" \"npm run dev --workspace client\"",
+    "dev:server": "npm run dev --workspace server",
+    "dev:client": "npm run dev --workspace client",
+    "build": "npm run build --workspace server && npm run build --workspace client",
+    "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
+    "test": "npm run test --workspace server",
+    "seed": "npm run seed --workspace server",
+    "start": "npm run start --workspace server",
+    "test:qa": "node scripts/qa-final.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "concurrently": "^9.1.2",
+    "puppeteer-core": "^25.19.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
