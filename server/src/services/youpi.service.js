@@ -22,8 +22,10 @@ function dto(payment) {
     amount: payment.amount,
     currency: payment.currency || 'INR',
     purpose: payment.purpose,
+    method: payment.method,
+    gateway: payment.gateway,
     bookingId: payment.bookingId,
-    status: payment.lifecycleStatus,
+    status: payment.lifecycleStatus || String(payment.status || 'unknown').toUpperCase(),
     gatewayStatus: payment.gatewayStatus,
     checkoutUrl: payment.metadata?.checkoutUrl || null,
     utr: payment.utr || null,
@@ -78,6 +80,8 @@ async function createOrder(userId, { bookingId, amount, purpose }) {
     if (!Number.isFinite(paymentAmount) || paymentAmount < config.youpi.topupMin || paymentAmount > config.youpi.topupMax) {
       throw Object.assign(new Error(`Top-up must be between ₹${config.youpi.topupMin} and ₹${config.youpi.topupMax}`), { status: 400, code: 'BAD_AMOUNT' });
     }
+    const existing = await Payment.findOne({ userId, gateway: 'youpi', purpose: 'wallet_topup', amount: paymentAmount, lifecycleStatus: { $in: ['CREATED', 'PENDING', 'OBSERVED'] } });
+    if (existing?.metadata?.checkoutUrl) return dto(existing);
   }
 
   const orderId = `SPOT-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
@@ -263,6 +267,10 @@ async function handleWebhookEvent(payload) {
   if (event === 'OBSERVED_SUCCESS' || event === 'SUCCESS') {
     if (['CANCELLED', 'EXPIRED', 'FAILED'].includes(payment.lifecycleStatus)) return { ignored: true };
     if (payment.lifecycleStatus !== 'RECONCILED') {
+      if (payload.utr) {
+        const duplicateUtr = await Payment.findOne({ utr: payload.utr, _id: { $ne: payment._id } });
+        if (duplicateUtr) throw Object.assign(new Error('UTR already used'), { status: 409, code: 'DUPLICATE_UTR' });
+      }
       payment.lifecycleStatus = 'OBSERVED';
       payment.gatewayStatus = event;
       payment.settlementState = payload.settlementState || 'NOT_RECONCILED';
@@ -305,6 +313,7 @@ async function processWebhook(rawBody, headers) {
   const payloadHash = crypto.createHash('sha256').update(rawBody).digest('hex');
   let delivery = await YoupiWebhookDelivery.findOne({ provider: 'youpi', deliveryId });
   if (delivery?.status === 'processed') return { duplicate: true, received: true };
+  if (delivery?.status === 'processing' && Date.now() - new Date(delivery.updatedAt).getTime() < 120000) return { duplicate: true, received: true };
   if (!delivery) {
     try {
       delivery = await YoupiWebhookDelivery.create({ provider: 'youpi', deliveryId, event: payload.event, payloadHash, payload });

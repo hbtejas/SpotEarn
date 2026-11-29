@@ -95,6 +95,8 @@ export interface YoupiOrder {
   amount: number;
   currency: string;
   purpose: 'booking' | 'wallet_topup';
+  method?: string;
+  gateway?: string;
   status: 'CREATED' | 'PENDING' | 'OBSERVED' | 'RECONCILED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
   gatewayStatus?: string;
   checkoutUrl: string | null;

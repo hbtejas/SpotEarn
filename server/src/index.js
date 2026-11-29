@@ -1,11 +1,12 @@
 require('express-async-errors');
 require('dotenv').config();
+const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const config = require('./config');
 const mongoose = require('mongoose');
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 const { connect, close } = require('./db');
 const { closeRedis } = require('./redis');
 const { User, Spot } = require('./models');
@@ -26,11 +27,18 @@ const geoRoutes = require('./routes/geo').router;
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  req.id = req.headers['x-request-id'] || crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.id);
+  next();
+});
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 const allowedOrigins = config.clientOrigin.split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '12mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
+
+app.use('/api', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.API_RATE_LIMIT || 600), standardHeaders: true, legacyHeaders: false, skip: (req) => req.path === '/health' }));
 
 const authLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: config.authLimitMax, standardHeaders: true, legacyHeaders: false });
 app.use('/api/auth', authLimiter, authRoutes);
@@ -61,7 +69,11 @@ app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message
 app.use((err, req, res, next) => {
   const status = err.status || (err.name === 'CastError' ? 400 : 500);
   if (res.headersSent) return next(err);
-  res.status(status).json({ error: { code: err.code || (err.name === 'CastError' ? 'BAD_ID' : 'SERVER_ERROR'), message: err.message || 'Server error' } });
+  const body = status >= 500
+    ? { error: { code: 'SERVER_ERROR', message: 'Internal server error', requestId: req.id } }
+    : { error: { code: err.code || (err.name === 'CastError' ? 'BAD_ID' : 'ERROR'), message: err.message || 'Request failed', requestId: req.id } };
+  if (status >= 500) console.error(`[error] request=${req.id} ${err.stack || err.message}`);
+  res.status(status).json(body);
 });
 
 let server;

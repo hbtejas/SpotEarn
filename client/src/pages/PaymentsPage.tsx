@@ -48,7 +48,7 @@ export default function PaymentsPage() {
               </div>
               <div className="text-right">
                 <p className="font-display text-lg font-bold">{INR(payment.amount)}</p>
-                <p className="text-[10px] text-ink-2">{payment.currency} · YouPI UPI</p>
+                <p className="text-[10px] text-ink-2">{payment.currency} · {payment.gateway === 'youpi' ? 'YouPI UPI' : payment.method === 'wallet' ? 'Wallet' : payment.method || 'Payment'}</p>
               </div>
             </Card>
           ))}

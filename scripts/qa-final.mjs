@@ -20,7 +20,7 @@ async function waitFor(url, label, timeoutMs = 60000) {
 
 const server = spawn(process.execPath, ['src/index.js'], {
   cwd: serverDir,
-  env: { ...process.env, NODE_ENV: 'development', PORT: '4000', AUTH_LIMIT_MAX: '1000', DEMO_VIEWERS: 'false', SEED_DEMO: 'true' },
+  env: { ...process.env, NODE_ENV: 'development', PORT: '4000', AUTH_LIMIT_MAX: '1000', API_RATE_LIMIT: '100000', DEMO_VIEWERS: 'false', SEED_DEMO: 'true' },
   stdio: 'ignore',
 });
 const client = spawn(process.execPath, [viteBin, '--port', '5173', '--host'], {

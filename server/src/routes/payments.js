@@ -1,15 +1,19 @@
 const router = require('express').Router();
+const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { auth } = require('./auth');
 const { Payment } = require('../models');
 const config = require('../config');
 const youpiService = require('../services/youpi.service');
 
+const paymentLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false });
+const webhookLimiter = rateLimit({ windowMs: 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false });
+
 router.get('/capabilities', (req, res) => {
   res.json({ youpi: { enabled: Boolean(config.youpi.enabled || config.youpi.mock), currency: 'INR', method: 'UPI' } });
 });
 
-router.post('/youpi/orders', auth, async (req, res) => {
+router.post('/youpi/orders', auth, paymentLimiter, async (req, res) => {
   const schema = z.object({
     bookingId: z.string().optional(),
     amount: z.coerce.number().positive().optional(),
@@ -41,7 +45,7 @@ router.post('/youpi/orders/:orderId/cancel', auth, async (req, res) => {
   }
 });
 
-router.post('/youpi/webhook', async (req, res) => {
+router.post('/youpi/webhook', webhookLimiter, async (req, res) => {
   try {
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}));
     const result = await youpiService.processWebhook(rawBody, req.headers);

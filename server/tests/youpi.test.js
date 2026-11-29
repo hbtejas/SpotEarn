@@ -108,6 +108,31 @@ test('wallet top-up is credited exactly once from a reconciled webhook', async (
   assert.equal(user.walletBalance, 350);
 });
 
+test('duplicate UTR across different payments is rejected', async () => {
+  const first = await makeBooking();
+  const second = await makeBooking();
+  const firstResult = await sendWebhook(payloadFor(first.order, 'RECONCILED', { utr: '777777777777' }), { deliveryId: 'utr-first' });
+  assert.equal(firstResult.status, 200);
+  const secondResult = await sendWebhook(payloadFor(second.order, 'RECONCILED', { utr: '777777777777' }), { deliveryId: 'utr-second' });
+  assert.equal(secondResult.status, 409);
+  assert.equal(secondResult.body.error.code, 'DUPLICATE_UTR');
+  assert.notEqual((await Payment.findOne({ gatewayOrderId: second.order.orderId })).lifecycleStatus, 'RECONCILED');
+});
+
+test('concurrent duplicate webhook deliveries credit a wallet once', async () => {
+  const driver = await makeUser({ walletBalance: 0 });
+  const orderRes = await request(app).post('/api/payments/youpi/orders').set(auth(tokenFor(driver))).send({ amount: 300, purpose: 'wallet_topup' });
+  assert.equal(orderRes.status, 201);
+  const payload = payloadFor(orderRes.body, 'RECONCILED', { utr: '555555555555' });
+  const [one, two] = await Promise.all([
+    sendWebhook(payload, { deliveryId: 'concurrent-delivery' }),
+    sendWebhook(payload, { deliveryId: 'concurrent-delivery' }),
+  ]);
+  assert.equal(one.status, 200);
+  assert.equal(two.status, 200);
+  assert.equal((await User.findById(driver._id)).walletBalance, 300);
+});
+
 test('cancelled sessions do not fulfill and late settlement is recorded for review', async () => {
   const { driver, booking, order } = await makeBooking();
   const cancelled = await request(app).post(`/api/payments/youpi/orders/${order.orderId}/cancel`).set(auth(tokenFor(driver)));
