@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BadgeCheck, Bike, Building2, Car, LogOut, Shield, Star, UserRound, Wallet } from 'lucide-react';
+import { BadgeCheck, Bike, Building2, Car, CreditCard, LogOut, Shield, Star, UserRound, Wallet } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../store/auth';
@@ -85,6 +85,9 @@ export default function ProfilePage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Card className="cursor-pointer p-5 transition-colors hover:border-black" onClick={() => navigate('/app/earnings')}>
             <div className="flex items-center gap-3"><Wallet className="text-accent" size={20} aria-hidden="true" /><div><p className="font-display text-[13px] font-bold">{t('wallet')}</p><p className="mt-0.5 text-[11px] text-ink-2">{INR(fresh?.walletBalance ?? me?.walletBalance ?? 0)} available</p></div></div>
+          </Card>
+          <Card className="cursor-pointer p-5 transition-colors hover:border-black" onClick={() => navigate('/app/payments')}>
+            <div className="flex items-center gap-3"><CreditCard className="text-accent" size={20} aria-hidden="true" /><div><p className="font-display text-[13px] font-bold">Payment history</p><p className="mt-0.5 text-[11px] text-ink-2">UPI orders and reconciliation status</p></div></div>
           </Card>
           <Card className="cursor-pointer p-5 transition-colors hover:border-black" onClick={() => navigate('/app/list')}>
             <div className="flex items-center gap-3"><Building2 className="text-accent" size={20} aria-hidden="true" /><div><p className="font-display text-[13px] font-bold">{t('listMySpot')}</p><p className="mt-0.5 text-[11px] text-ink-2">Manage spots and schedules</p></div></div>

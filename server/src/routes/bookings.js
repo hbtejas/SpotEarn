@@ -31,11 +31,8 @@ router.post('/hold', auth, idempotency('booking:hold'), async (req, res) => {
 router.post('/confirm', auth, idempotency('booking:confirm'), async (req, res) => {
   const schema = z.object({
     bookingId: z.string().min(1),
-    method: z.enum(['upi', 'card', 'wallet', 'razorpay']).default('wallet'),
+    method: z.enum(['wallet']).default('wallet'),
     simulate: z.enum(['success', 'failure']).optional(),
-    razorpayOrderId: z.string().optional(),
-    razorpayPaymentId: z.string().optional(),
-    razorpaySignature: z.string().optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });

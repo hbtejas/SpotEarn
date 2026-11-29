@@ -4,12 +4,17 @@ process.env.SEED_DEMO = 'false';
 process.env.DEMO_VIEWERS = 'false';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test_secret_that_is_long_enough_123456';
 process.env.CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+process.env.YOUPI_ENABLED = 'true';
+process.env.YOUPI_MOCK = 'true';
+process.env.YOUPI_WEBHOOK_SECRET = 'test_youpi_webhook_secret_1234567890';
+process.env.YOUPI_MERCHANT_ID = 'test-merchant';
+process.env.YOUPI_CHECKOUT_URL = 'http://localhost:7000';
 delete process.env.MONGODB_URI;
 
 const jwt = require('jsonwebtoken');
 const { connect, close } = require('../src/db');
 const config = require('../src/config');
-const { User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent } = require('../src/models');
+const { User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery } = require('../src/models');
 
 let counter = 0;
 function phone() {
@@ -71,7 +76,7 @@ function futureRange(hours = 2, daysAhead = 1) {
 }
 
 async function reset() {
-  await Promise.all([User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent].map((model) => model.deleteMany({})));
+  await Promise.all([User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery].map((model) => model.deleteMany({})));
 }
 
 async function setup() {

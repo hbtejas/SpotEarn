@@ -40,7 +40,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const walletBefore = (await call('/auth/me', { headers: { Authorization: `Bearer ${driver.token}` } })).body.walletBalance;
   const failedHold = await call('/bookings/hold', { method: 'POST', headers: { Authorization: `Bearer ${driver.token}` }, body: JSON.stringify({ spotId: spot._id, startTime, endTime, type: 'hourly' }) });
-  const failed = await call('/bookings/confirm', { method: 'POST', headers: { Authorization: `Bearer ${driver.token}` }, body: JSON.stringify({ bookingId: failedHold.body.booking._id, method: 'upi', simulate: 'failure' }) });
+  const failed = await call('/bookings/confirm', { method: 'POST', headers: { Authorization: `Bearer ${driver.token}` }, body: JSON.stringify({ bookingId: failedHold.body.booking._id, method: 'wallet', simulate: 'failure' }) });
   const walletAfter = (await call('/auth/me', { headers: { Authorization: `Bearer ${driver.token}` } })).body.walletBalance;
   console.log('simulated failure', failed.status, failed.body.error?.code, 'wallet unchanged', walletBefore === walletAfter);
   if (failed.status !== 402 || walletBefore !== walletAfter) throw new Error('simulate failure broken');

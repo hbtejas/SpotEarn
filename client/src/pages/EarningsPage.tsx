@@ -12,6 +12,9 @@ import { INR, timeLabel, dateLabel } from '../lib/format';
 import { CountUp, PageTransition, StatusBadge } from '../components/common';
 import { Button, Card, Input, Modal, Spinner, Tabs } from '../components/ui';
 import { designTokens } from '../lib/design-tokens';
+import YoupiCheckoutModal from '../components/YoupiCheckoutModal';
+import type { YoupiOrder } from '../lib/types';
+import { Link } from 'react-router-dom';
 
 export default function EarningsPage() {
   const { t } = useI18n();
@@ -25,6 +28,13 @@ export default function EarningsPage() {
   const [topupAmount, setTopupAmount] = useState(500);
   const [tab, setTab] = useState('transactions');
   const [busy, setBusy] = useState(false);
+  const [youpiOrder, setYoupiOrder] = useState<YoupiOrder | null>(null);
+
+  const { data: capability } = useQuery({
+    queryKey: ['payment-capabilities'],
+    queryFn: async () => (await api.get('/payments/capabilities')).data,
+  });
+  const youpiEnabled = Boolean(capability?.youpi?.enabled);
 
   const { data, isLoading } = useQuery({
     queryKey: ['earnings'],
@@ -53,13 +63,22 @@ export default function EarningsPage() {
   const topUp = async () => {
     setBusy(true);
     try {
-      const { data: res } = await api.post('/host/wallet/topup', { amount: topupAmount, method: 'upi' });
-      toast.success(`Wallet topped up by ${INR(topupAmount)}`);
-      if (me) setUser({ ...me, walletBalance: res.walletBalance });
+      const { data: order } = await api.post('/payments/youpi/orders', { amount: topupAmount, purpose: 'wallet_topup' });
       setTopupOpen(false);
-      qc.invalidateQueries({ queryKey: ['earnings'] });
+      setYoupiOrder(order);
     } catch (err) { toast.error(getErrorMessage(err)); }
     finally { setBusy(false); }
+  };
+
+  const handleYoupiSettled = async () => {
+    setYoupiOrder(null);
+    confetti({ particleCount: 90, spread: 60, colors: [designTokens.accent, designTokens.ink, designTokens.onDark] });
+    toast.success(`Wallet topped up by ${INR(topupAmount)}`);
+    qc.invalidateQueries({ queryKey: ['earnings'] });
+    try {
+      const { data: fresh } = await api.get('/auth/me');
+      if (me) setUser(fresh);
+    } catch {}
   };
 
   if (isLoading || !data) return <div className="flex justify-center py-20"><Spinner className="h-8 w-8" /></div>;
@@ -76,6 +95,7 @@ export default function EarningsPage() {
             <p className="mt-2 text-[15px] text-ink-2">{t('earningsThisMonth')}. Escrow is released after checkout.</p>
           </div>
           <div className="flex gap-2">
+            <Link to="/app/payments"><Button variant="ghost" size="sm">Payment history</Button></Link>
             <Button variant="secondary" size="sm" onClick={() => setTopupOpen(true)}><PlusCircle size={15} aria-hidden="true" /> {t('topUp')}</Button>
             <Button size="sm" onClick={() => setPayoutOpen(true)}><ArrowDownToLine size={15} aria-hidden="true" /> {t('requestPayout')}</Button>
           </div>
@@ -163,9 +183,13 @@ export default function EarningsPage() {
               <button key={amount} type="button" onClick={() => setTopupAmount(amount)} aria-pressed={topupAmount === amount} className={`min-h-[52px] rounded-xl border px-2 font-display text-[13px] font-bold ${topupAmount === amount ? 'border-accent bg-tint text-black' : 'border-line bg-surface text-ink-2'}`}>{INR(amount)}</button>
             ))}
           </div>
-          <Button className="w-full" onClick={topUp} disabled={busy} loading={busy}>Pay {INR(topupAmount)} via mock UPI</Button>
+          <Button className="w-full" onClick={topUp} disabled={busy || !youpiEnabled} loading={busy}>
+            {youpiEnabled ? `Pay ${INR(topupAmount)} via YouPI UPI` : 'YouPI UPI is not configured'}
+          </Button>
+          <p className="text-center text-[10px] text-ink-2">Wallet is credited only after the gateway reconciliation.</p>
         </div>
       </Modal>
+      <YoupiCheckoutModal order={youpiOrder} onClose={() => setYoupiOrder(null)} onSettled={handleYoupiSettled} />
     </PageTransition>
   );
 }

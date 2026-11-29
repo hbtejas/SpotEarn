@@ -26,7 +26,17 @@ services:
         value: "true"
       - key: MOCK_OTP
         value: "123456"
-      - key: RAZORPAY_KEY_ID
+      - key: YOUPI_ENABLED
+        value: "false"
+      - key: YOUPI_MOCK
+        value: "false"
+      - key: YOUPI_API_URL
         sync: false
-      - key: RAZORPAY_KEY_SECRET
+      - key: YOUPI_CHECKOUT_URL
+        sync: false
+      - key: YOUPI_MERCHANT_ID
+        sync: false
+      - key: YOUPI_MERCHANT_KEY
+        sync: false
+      - key: YOUPI_WEBHOOK_SECRET
         sync: false

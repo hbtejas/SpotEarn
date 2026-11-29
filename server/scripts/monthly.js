@@ -18,7 +18,9 @@ async function call(path, opts = {}) {
   const hold = await call('/bookings/hold', { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` }, body: JSON.stringify({ spotId: bulk._id, startTime: start.toISOString(), endTime: end.toISOString(), type: 'monthly', autoRenew: true }) });
   if (hold.status !== 200) throw new Error(`monthly hold failed ${JSON.stringify(hold.body)}`);
   console.log('monthly hold', hold.body.booking.baseAmount, hold.body.booking.totalAmount, 'autoRenew', hold.body.booking.autoRenew);
-  const confirmed = await call('/bookings/confirm', { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` }, body: JSON.stringify({ bookingId: hold.body.booking._id, method: 'upi' }) });
+  const topup = await call('/host/wallet/topup', { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` }, body: JSON.stringify({ amount: 2000, method: 'upi' }) });
+  if (topup.status !== 200) throw new Error(`monthly wallet topup failed ${JSON.stringify(topup.body)}`);
+  const confirmed = await call('/bookings/confirm', { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` }, body: JSON.stringify({ bookingId: hold.body.booking._id, method: 'wallet' }) });
   console.log('monthly confirm', confirmed.status, confirmed.body.booking?.status, confirmed.body.booking?.qrToken ? 'qr+otp' : '');
   if (confirmed.status !== 200) throw new Error('monthly confirm failed');
   const guard = await call('/guard/verify', { method: 'POST', body: JSON.stringify({ qrToken: confirmed.body.booking.qrToken, otp: confirmed.body.booking.gateOtp }) });

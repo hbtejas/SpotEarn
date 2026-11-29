@@ -148,7 +148,9 @@ function startJobs() {
     try {
       await processNoShows();
       const r = await processRemindersAndOverstay();
-      if (r.upcoming || r.charged) console.log(`[jobs] reminders=${r.upcoming} overstayCharges=${r.charged}`);
+      const { expirePendingPayments } = require('./services/youpi.service');
+      const expiredPayments = await expirePendingPayments();
+      if (r.upcoming || r.charged || expiredPayments) console.log(`[jobs] reminders=${r.upcoming} overstayCharges=${r.charged} youpiExpired=${expiredPayments}`);
     } catch (err) {
       console.error('[jobs] minute', err.message);
     }

@@ -87,6 +87,23 @@ export interface Booking {
 }
 
 export interface Review { _id: string; rating: number; comment: string; from: { name: string }; createdAt: string }
+export interface YoupiOrder {
+  _id: string;
+  orderId: string;
+  gatewayOrderId: string;
+  gatewayPaymentId?: string;
+  amount: number;
+  currency: string;
+  purpose: 'booking' | 'wallet_topup';
+  status: 'CREATED' | 'PENDING' | 'OBSERVED' | 'RECONCILED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+  gatewayStatus?: string;
+  checkoutUrl: string | null;
+  utr?: string | null;
+  verificationLevel?: number;
+  expiresAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
 export interface Message { _id: string; senderId: string | { _id: string; name: string }; text: string; createdAt: string }
 export interface Notification { _id: string; type: string; title: string; body: string; read: boolean; createdAt: string; data?: any }
 export interface Dispute { _id: string; bookingId: Booking | string; raisedBy: User | string; reason: string; description: string; status: string; refundAmount: number; adminNote: string; createdAt: string }

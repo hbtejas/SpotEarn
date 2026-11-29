@@ -102,7 +102,7 @@ async function createHold(userId, { spotId, startTime, endTime, type, vehicleNum
   });
 }
 
-async function confirmBooking(userId, bookingId, { method = 'wallet', simulate, razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+async function confirmBooking(userId, bookingId, { method = 'wallet', simulate }) {
   const booking = await Booking.findById(bookingId);
   if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
   if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
@@ -112,15 +112,6 @@ async function confirmBooking(userId, bookingId, { method = 'wallet', simulate, 
   if (paymentExists) return { booking, payment: paymentExists };
 
   if (simulate === 'failure') throw Object.assign(new Error('Payment failed (simulated)'), { status: 402, code: 'PAYMENT_FAILED' });
-
-  const useRazorpay = config.razorpay.keyId && config.razorpay.keySecret;
-  if (method === 'razorpay' && useRazorpay) {
-    if (!razorpayPaymentId || !razorpayOrderId || !razorpaySignature) {
-      throw Object.assign(new Error('Missing Razorpay payload'), { status: 400, code: 'BAD_REQUEST' });
-    }
-    const expected = crypto.createHmac('sha256', config.razorpay.keySecret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
-    if (expected !== razorpaySignature) throw Object.assign(new Error('Invalid payment signature'), { status: 400, code: 'BAD_SIGNATURE' });
-  }
 
   if (method === 'wallet') {
     const driver = await User.findById(userId);
@@ -134,8 +125,6 @@ async function confirmBooking(userId, bookingId, { method = 'wallet', simulate, 
     method,
     amount: booking.totalAmount,
     status: 'escrow',
-    providerOrderId: razorpayOrderId || null,
-    providerPaymentId: razorpayPaymentId || null,
     meta: simulate ? { simulate } : {},
   });
 

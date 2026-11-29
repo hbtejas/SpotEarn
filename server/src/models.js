@@ -111,15 +111,37 @@ bookingSchema.index({ spotId: 1, status: 1, startTime: 1, endTime: 1 });
 const paymentSchema = new mongoose.Schema({
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', index: true },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  method: { type: String, enum: ['upi', 'card', 'wallet', 'razorpay'], required: true },
+  method: { type: String, enum: ['upi', 'card', 'wallet', 'razorpay', 'youpi'], required: true },
   amount: { type: Number, required: true },
   status: { type: String, enum: ['created', 'escrow', 'released', 'refunded', 'failed', 'due'], default: 'created' },
+  gateway: { type: String, enum: ['youpi', 'razorpay', 'internal'], default: 'internal' },
+  purpose: { type: String, enum: ['booking', 'wallet_topup'], default: 'booking' },
+  lifecycleStatus: { type: String, enum: ['CREATED', 'PENDING', 'OBSERVED', 'RECONCILED', 'FAILED', 'EXPIRED', 'CANCELLED'], default: 'CREATED', index: true },
+  currency: { type: String, default: 'INR' },
+  expectedAmountPaise: Number,
+  gatewayOrderId: String,
+  youpiPaymentId: String,
+  utr: { type: String },
+  verificationLevel: Number,
+  settlementState: String,
+  gatewayStatus: String,
+  observedAt: Date,
+  reconciledAt: Date,
+  expiresAt: Date,
+  cancelledAt: Date,
+  fulfilledAt: Date,
+  failureReason: String,
+  metadata: mongoose.Schema.Types.Mixed,
   providerOrderId: String,
   providerPaymentId: String,
   refundedAmount: { type: Number, default: 0 },
   meta: mongoose.Schema.Types.Mixed,
 }, { timestamps: true });
 paymentSchema.index({ bookingId: 1, status: 1 });
+paymentSchema.index({ gatewayOrderId: 1 }, { unique: true, sparse: true });
+paymentSchema.index({ youpiPaymentId: 1 }, { unique: true, sparse: true });
+paymentSchema.index({ utr: 1 }, { unique: true, sparse: true });
+paymentSchema.index({ userId: 1, createdAt: -1 });
 
 const messageSchema = new mongoose.Schema({
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', required: true, index: true },
@@ -309,6 +331,17 @@ const webhookEventSchema = new mongoose.Schema({
 }, { timestamps: true });
 webhookEventSchema.index({ provider: 1, eventId: 1 }, { unique: true });
 
+const youpiWebhookDeliverySchema = new mongoose.Schema({
+  provider: { type: String, default: 'youpi' },
+  deliveryId: { type: String, required: true },
+  event: String,
+  payloadHash: String,
+  status: { type: String, enum: ['processing', 'processed', 'failed'], default: 'processing', index: true },
+  payload: mongoose.Schema.Types.Mixed,
+  lastError: String,
+}, { timestamps: true });
+youpiWebhookDeliverySchema.index({ provider: 1, deliveryId: 1 }, { unique: true });
+
 module.exports = {
   User: mongoose.model('User', userSchema),
   Spot: mongoose.model('Spot', spotSchema),
@@ -333,6 +366,7 @@ module.exports = {
   AuditEvent: mongoose.model('AuditEvent', auditEventSchema),
   GuardDevice: mongoose.model('GuardDevice', guardDeviceSchema),
   WebhookEvent: mongoose.model('WebhookEvent', webhookEventSchema),
+  YoupiWebhookDelivery: mongoose.model('YoupiWebhookDelivery', youpiWebhookDeliverySchema),
   VEHICLE_TYPES,
   BOOKING_STATUSES,
 };

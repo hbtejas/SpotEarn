@@ -102,7 +102,7 @@ test('booking engine: conflict, payment failure, confirm, check-in, checkout, re
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.error.code, 'JUST_BOOKED');
 
-  const failed = await request(app).post('/api/bookings/confirm').set(auth(tokenFor(driver))).send({ bookingId: hold.body.booking._id, method: 'upi', simulate: 'failure' });
+  const failed = await request(app).post('/api/bookings/confirm').set(auth(tokenFor(driver))).send({ bookingId: hold.body.booking._id, method: 'wallet', simulate: 'failure' });
   assert.equal(failed.status, 402);
   assert.equal((await Booking.findById(hold.body.booking._id)).status, 'hold');
 

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, ArrowRight, Clock, CreditCard, Landmark, Loader2, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CalendarRange, Clock, QrCode, ShieldCheck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, getErrorMessage, getErrorCode } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -11,8 +11,10 @@ import { useAuth } from '../store/auth';
 import { INR, money } from '../lib/format';
 import { Button, Card, Input, Modal, Spinner, Stepper } from '../components/ui';
 import { StatusBadge } from '../components/common';
+import YoupiCheckoutModal from '../components/YoupiCheckoutModal';
+import type { YoupiOrder } from '../lib/types';
 
-type PayMethod = 'wallet' | 'upi' | 'razorpay';
+type PayMethod = 'wallet' | 'youpi';
 
 function defaultTimes() {
   const date = new Date();
@@ -34,7 +36,6 @@ export default function BookingPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const user = useAuth((s) => s.user);
-  const setUser = useAuth((s) => s.setUser);
   const plannedDate = params.get('date') || '';
   const plannedTime = params.get('time') || '';
   const plannedHours = Number(params.get('hours') || 0);
@@ -43,14 +44,19 @@ export default function BookingPage() {
   const [date, setDate] = useState(plannedDate || initial.date);
   const [start, setStart] = useState(plannedTime || initial.start);
   const [end, setEnd] = useState(plannedHours ? addHours(plannedTime || initial.start, plannedHours) : initial.end);
-  const [method, setMethod] = useState<PayMethod>('upi');
-  const [simulateFailure, setSimulateFailure] = useState(false);
+  const [method, setMethod] = useState<PayMethod>('wallet');
   const [autoRenew, setAutoRenew] = useState(false);
   const [topupOpen, setTopupOpen] = useState(false);
-  const [topping, setTopping] = useState(false);
   const [booking, setBooking] = useState<any>(null);
+  const [youpiOrder, setYoupiOrder] = useState<YoupiOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+
+  const { data: capability } = useQuery({
+    queryKey: ['payment-capabilities'],
+    queryFn: async () => (await api.get('/payments/capabilities')).data,
+  });
+  const youpiEnabled = Boolean(capability?.youpi?.enabled);
 
   const { data, isLoading } = useQuery({
     queryKey: ['spot', spotId],
@@ -103,14 +109,10 @@ export default function BookingPage() {
     } finally { setBusy(false); }
   };
 
-  const confirmAndFinish = async (extras: Record<string, unknown> = {}) => {
+  const confirmWallet = async () => {
     setBusy(true);
     try {
-      const { data: res } = await api.post('/bookings/confirm', {
-        bookingId: booking?._id,
-        method,
-        ...extras,
-      });
+      const { data: res } = await api.post('/bookings/confirm', { bookingId: booking?._id, method: 'wallet' });
       confetti({ particleCount: 110, spread: 70, origin: { y: 0.65 }, colors: ['#1FA637', '#000000', '#FFFFFF'] });
       toast.success(t('success'));
       qc.invalidateQueries({ queryKey: ['bookings'] });
@@ -125,67 +127,29 @@ export default function BookingPage() {
     } finally { setBusy(false); }
   };
 
-  const loadRazorpay = () => new Promise<any>((resolve, reject) => {
-    if ((window as any).Razorpay) return resolve((window as any).Razorpay);
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = () => resolve((window as any).Razorpay);
-    script.onerror = () => reject(new Error('Could not load Razorpay Checkout'));
-    document.body.appendChild(script);
-  });
-
   const pay = async () => {
     if (!booking) return;
-    if (method === 'razorpay' && !simulateFailure) {
+    if (method === 'youpi') {
+      if (!youpiEnabled) { toast.error('YouPI UPI checkout is not enabled'); return; }
+      setBusy(true);
       try {
-        const { data: order } = await api.post('/payments/create-order', { amount: breakdown.total, bookingId: booking._id });
-        const Razorpay = await loadRazorpay();
-        setBusy(false);
-        await new Promise<void>((resolve, reject) => {
-          const checkout = new Razorpay({
-            key: order.keyId,
-            amount: order.amount,
-            currency: order.currency || 'INR',
-            name: 'SpotEarn',
-            description: spot?.title,
-            order_id: order.orderId,
-            prefill: { name: user?.name, contact: user?.phone },
-            theme: { color: '#1FA637' },
-            handler: async (response: any) => {
-              const ok = await confirmAndFinish({
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              });
-              if (ok) resolve(); else reject(new Error('Payment confirmation failed'));
-            },
-            modal: { ondismiss: () => reject(new Error('Payment cancelled')) },
-          });
-          checkout.open();
-        });
-        return;
+        const { data } = await api.post('/payments/youpi/orders', { bookingId: booking._id, purpose: 'booking' });
+        setYoupiOrder(data);
       } catch (err) {
-        if (getErrorCode(err) === 'RAZORPAY_DISABLED') {
-          await confirmAndFinish();
-          return;
-        }
-        if (getErrorMessage(err) !== 'Payment cancelled') toast.error(getErrorMessage(err));
-        setBusy(false);
-        return;
-      }
+        toast.error(getErrorMessage(err));
+      } finally { setBusy(false); }
+      return;
     }
-    await confirmAndFinish(simulateFailure ? { simulate: 'failure' } : {});
+    await confirmWallet();
   };
 
-  const topUp = async (amount: number) => {
-    setTopping(true);
-    try {
-      const { data: res } = await api.post('/host/wallet/topup', { amount, method: 'upi' });
-      if (user) setUser({ ...user, walletBalance: res.walletBalance });
-      toast.success(`Added ${INR(amount)} to your wallet. You can pay now.`);
-      setTopupOpen(false);
-    } catch (err) { toast.error(getErrorMessage(err)); }
-    finally { setTopping(false); }
+  const handleYoupiSettled = () => {
+    confetti({ particleCount: 130, spread: 75, origin: { y: 0.6 }, colors: ['#1FA637', '#000000', '#FFFFFF'] });
+    toast.success('Payment reconciled. Your booking is confirmed.');
+    qc.invalidateQueries({ queryKey: ['bookings'] });
+    qc.invalidateQueries({ queryKey: ['nearby'] });
+    setYoupiOrder(null);
+    if (booking?._id) setTimeout(() => navigate(`/app/booking/${booking._id}`), 600);
   };
 
   if (isLoading) return <div className="flex justify-center py-20"><Spinner className="h-8 w-8" /></div>;
@@ -209,8 +173,8 @@ export default function BookingPage() {
           <div className="grid gap-2 sm:grid-cols-3">
             {[
               { id: 'hourly', label: t('hourly'), icon: Clock },
-              { id: 'fullDay', label: t('fullDay'), icon: Landmark },
-              { id: 'monthly', label: t('monthly'), icon: CreditCard },
+              { id: 'fullDay', label: t('fullDay'), icon: CalendarDays },
+              { id: 'monthly', label: t('monthly'), icon: CalendarRange },
             ].map((option) => {
               const Icon = option.icon;
               return (
@@ -271,22 +235,17 @@ export default function BookingPage() {
             <div className="space-y-2">
               {[
                 { id: 'wallet', label: `${t('payWallet')} · ${INR(user?.walletBalance || 0)}`, icon: Wallet },
-                { id: 'upi', label: `${t('payUpi')}`, icon: CreditCard },
-                { id: 'razorpay', label: `${t('payRazorpay')}`, icon: Landmark },
+                { id: 'youpi', label: 'UPI / QR (YouPI)', icon: QrCode },
               ].map((option) => {
                 const Icon = option.icon;
                 return (
-                  <button key={option.id} type="button" disabled={!booking} onClick={() => setMethod(option.id as PayMethod)} aria-pressed={method === option.id} className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border p-3 text-left text-[13px] font-bold disabled:opacity-40 ${method === option.id ? 'border-accent bg-tint text-black' : 'border-line bg-surface text-ink-2'}`}>
+                  <button key={option.id} type="button" disabled={!booking || (option.id === 'youpi' && !youpiEnabled)} onClick={() => setMethod(option.id as PayMethod)} aria-pressed={method === option.id} className={`flex min-h-[52px] w-full items-center gap-3 rounded-xl border p-3 text-left text-[13px] font-bold disabled:opacity-40 ${method === option.id ? 'border-accent bg-tint text-black' : 'border-line bg-surface text-ink-2'}`}>
                     <Icon size={17} aria-hidden="true" /> {option.label}
                   </button>
                 );
               })}
             </div>
-            {booking && (
-              <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-surface p-2.5 text-[11px] text-ink-2">
-                <input type="checkbox" checked={simulateFailure} onChange={(e) => setSimulateFailure(e.target.checked)} className="accent-accent" /> {t('simulateFailure')}
-              </label>
-            )}
+            {!youpiEnabled && <p className="mt-2 rounded-xl border border-line bg-canvas p-2 text-[10px] text-ink-2">YouPI UPI checkout is not configured. Wallet payment remains available.</p>}
             {booking ? (
               <Button className="mt-3 w-full" size="lg" onClick={pay} disabled={!canPay} loading={busy}>
                 {t('payNow')} {INR(breakdown.total, { decimals: true })} <ArrowRight size={16} aria-hidden="true" />
@@ -303,16 +262,11 @@ export default function BookingPage() {
         </div>
       </div>
 
-      <Modal open={topupOpen} onClose={() => setTopupOpen(false)} title="Top up your wallet">
-        <p className="text-[15px] text-ink-2">Your wallet is short for this booking. Add funds with mock UPI and retry payment while the spot is still held.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {[500, 1000].map((amount) => (
-            <button key={amount} type="button" onClick={() => topUp(amount)} disabled={topping} className="min-h-[56px] rounded-xl border border-line bg-surface p-3 font-display text-[13px] font-bold hover:border-black disabled:opacity-50">
-              {topping ? 'Adding…' : `+ ${INR(amount)}`}
-            </button>
-          ))}
-        </div>
+      <Modal open={topupOpen} onClose={() => setTopupOpen(false)} title="Low wallet balance">
+        <p className="text-[15px] text-ink-2">Your wallet is short for this booking. Add funds with YouPI UPI in Earnings, then retry payment while the spot is still held.</p>
+        <Button className="mt-4 w-full" onClick={() => { setTopupOpen(false); navigate('/app/earnings'); }}>Go to wallet top-up</Button>
       </Modal>
+      <YoupiCheckoutModal order={youpiOrder} onClose={() => setYoupiOrder(null)} onSettled={handleYoupiSettled} />
     </div>
   );
 }

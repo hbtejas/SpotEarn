@@ -37,9 +37,10 @@ npm run seed --workspace server -- --force
 | Driver | 9123456789 |
 | Admin  | 9000000000 |
 
-Use the quick-login buttons on the auth page. Google login is mocked. Payments are mock
-UPI / mock Razorpay / wallet — a "Simulate payment failure" toggle lets you exercise the
-failed-payment path safely. No real SMS, KYC or money moves in demo mode.
+Use the quick-login buttons on the auth page. Google login is mocked. Payments use wallet
+balance and the self-hosted YouPI-PG UPI checkout; YouPI is experimental. No real SMS, KYC
+or money moves in the default local demo unless YouPI/credentials are configured.
+See [`docs/youpi-integration.md`](docs/youpi-integration.md).
 
 Demo tooling:
 - Guard console (no login): http://localhost:5173/guard
@@ -58,8 +59,9 @@ Key flows:
   monthly-only), live viewer counts, spots vanish for everyone the moment they are
   booked or unlisted (Socket.io rooms per city/spot).
 - **Booking:** hourly (min 1h), full day (10–18), monthly; live price breakdown
-  (base + 12% fee + 18% GST on the fee); 5-minute hold with countdown; wallet/UPI/
-  Razorpay(mock or real test keys); QR entry pass + 4-digit gate OTP.
+  (base + 12% fee + 18% GST on the fee); 5-minute hold with countdown; wallet or
+  YouPI UPI/QR checkout; QR entry pass + 4-digit gate OTP. Fulfillment waits for a
+  reconciled YouPI settlement, never a browser callback.
 - **Host:** big animated LISTED/NOT LISTED toggle, smart schedule (auto list/unlist),
   bulk capacity listings for buildings with night mode, earnings chart with count-up
   and confetti, wallet + payouts + transactions.
@@ -102,7 +104,7 @@ The repo now contains the first production-scale foundation:
 - `load/k6-search-hold.js` defines k6 search/hold scenarios.
 - `.github/workflows/deploy.yml` builds and rolls the ECS services via GitHub OIDC.
 
-Before enabling real production, configure AWS OIDC/ECR/Terraform backend, Atlas private connectivity, Redis auth, MSG91/Twilio, Razorpay Route linked accounts, Cloudinary, FCM, and the OIDC admin SSO provider. `SEED_DEMO=false` is required for production.
+Before enabling real production, configure AWS OIDC/ECR/Terraform backend, Atlas private connectivity, Redis auth, MSG91/Twilio, YouPI-PG URLs/merchant ID/webhook secret, Cloudinary, FCM, and the OIDC admin SSO provider. `SEED_DEMO=false` is required for production. YouPI-PG is experimental and must not be treated as a certified payment provider.
 
 ## Testing and QA
 

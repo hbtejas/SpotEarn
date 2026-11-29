@@ -69,10 +69,27 @@ variable "msg91_template_id" {
   default = ""
 }
 
-variable "razorpay_key_id_secret_arn" {
+variable "youpi_enabled" {
+  type    = bool
+  default = true
+}
+
+variable "youpi_api_url" {
   type = string
 }
 
-variable "razorpay_key_secret_secret_arn" {
+variable "youpi_checkout_url" {
+  type = string
+}
+
+variable "youpi_merchant_id" {
+  type = string
+}
+
+variable "youpi_merchant_key_secret_arn" {
+  type = string
+}
+
+variable "youpi_webhook_secret_arn" {
   type = string
 }

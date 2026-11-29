@@ -8,7 +8,7 @@
     "start": "node src/index.js",
     "build": "node -c src/index.js",
     "typecheck": "node -c src/index.js && node -c src/routes/auth.js",
-    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/api.test.js tests/socket.test.js tests/migration.test.js",
+    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/api.test.js tests/socket.test.js tests/migration.test.js tests/youpi.test.js",
     "seed": "node src/seed.js",
     "migrate:normalize": "node src/migrations/normalize.js",
     "worker": "node src/worker.js"
@@ -28,7 +28,6 @@
     "mongodb-memory-server": "^10.1.2",
     "mongoose": "^8.8.4",
     "node-cron": "^4.6.0",
-    "razorpay": "^2.9.4",
     "socket.io": "^4.8.1",
     "zod": "^4.6.7"
   },

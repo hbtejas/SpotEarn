@@ -56,8 +56,17 @@ module.exports = {
     apiSecret: process.env.CLOUDINARY_API_SECRET || '',
     uploadPreset: process.env.CLOUDINARY_UNSIGNED_PRESET || '',
   },
-  razorpay: {
-    keyId: process.env.RAZORPAY_KEY_ID || '',
-    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  youpi: {
+    enabled: process.env.YOUPI_ENABLED === 'true',
+    mock: process.env.YOUPI_MOCK === 'true' || process.env.NODE_ENV === 'test',
+    apiUrl: process.env.YOUPI_API_URL || 'http://localhost:6100',
+    checkoutUrl: process.env.YOUPI_CHECKOUT_URL || 'http://localhost:7000',
+    merchantId: process.env.YOUPI_MERCHANT_ID || '',
+    merchantKey: process.env.YOUPI_MERCHANT_KEY || '',
+    webhookSecret: process.env.YOUPI_WEBHOOK_SECRET || '',
+    webhookToleranceMs: Number(process.env.YOUPI_WEBHOOK_TOLERANCE_MS || 2 * 60 * 60 * 1000),
+    timeoutMs: Number(process.env.YOUPI_TIMEOUT_MS || 15000),
+    topupMin: Number(process.env.YOUPI_TOPUP_MIN || 10),
+    topupMax: Number(process.env.YOUPI_TOPUP_MAX || 100000),
   },
 };

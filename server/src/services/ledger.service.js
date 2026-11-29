@@ -9,10 +9,14 @@ const ACCOUNTS = {
   gstPayable: 'gst_payable',
   payoutClearing: 'payout_clearing',
   driverRefundPayable: 'driver_refund_payable',
+  paymentClearing: 'payment_clearing',
+  userWallet: 'user_wallet',
 };
 
-async function postTransaction(transactionId, entries, meta = {}) {
-  const existing = await LedgerEntry.exists({ transactionId });
+async function postTransaction(transactionId, entries, meta = {}, session = null) {
+  const existingQuery = LedgerEntry.exists({ transactionId });
+  if (session) existingQuery.session(session);
+  const existing = await existingQuery;
   if (existing) return { transactionId, skipped: true };
   const normalized = entries
     .filter((entry) => RUPEE(entry.debit || 0) !== 0 || RUPEE(entry.credit || 0) !== 0)
@@ -34,7 +38,7 @@ async function postTransaction(transactionId, entries, meta = {}) {
   }
   if (normalized.length) {
     try {
-      await LedgerEntry.insertMany(normalized, { ordered: false });
+      await LedgerEntry.insertMany(normalized, { ordered: false, ...(session ? { session } : {}) });
     } catch (error) {
       if (error.code !== 11000) throw error;
     }
@@ -51,8 +55,8 @@ function confirmationEntries(booking, paymentId) {
   ];
 }
 
-async function recordConfirmation(booking, paymentId) {
-  return postTransaction(`booking-confirm:${booking._id}`, confirmationEntries(booking, paymentId), { event: 'booking_confirmed' });
+async function recordConfirmation(booking, paymentId, session = null) {
+  return postTransaction(`booking-confirm:${booking._id}`, confirmationEntries(booking, paymentId), { event: 'booking_confirmed' }, session);
 }
 
 async function recordRelease(booking) {

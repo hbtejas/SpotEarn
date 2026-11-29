@@ -27,7 +27,7 @@ const en: Record<string, string> = {
   bookingType: 'Booking type', hourly: 'Hourly', fullDay: 'Full day (10 am – 6 pm)', monthly: 'Monthly pass',
   date: 'Date', startTime: 'Start time', endTime: 'End time', buffer: 'Leave a 15-minute buffer before your next commitment.',
   priceBreakdown: 'Price breakdown', base: 'Base price', gst: 'GST (18% on fee)', total: 'Total', holdNotice: 'We hold this spot for 5 minutes while you pay.',
-  pay: 'Pay and confirm', payWallet: 'Wallet', payUpi: 'Mock UPI', payRazorpay: 'Razorpay test', simulateFailure: 'Simulate payment failure',
+  pay: 'Pay and confirm', payWallet: 'Wallet', payUpi: 'UPI / QR', payYoupi: 'UPI / QR (YouPI)',
   payment: 'Payment', payNow: 'Pay now', processing: 'Processing…', holdExpiry: 'Spot held for', expired: 'Hold expired. Please try again.',
   success: 'Payment successful', conflict: 'Just got booked. Please choose another spot.', insufficient: 'Insufficient wallet balance',
   myBookings: 'My bookings', active: 'Active', upcoming: 'Upcoming', past: 'Past', cancelled: 'Cancelled', noBookings: 'No bookings yet.',

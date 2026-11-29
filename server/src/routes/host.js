@@ -5,6 +5,7 @@ const { User, Spot, Booking, Payment, Payout, Notification } = require('../model
 const { moneyBreakdown, RUPEE } = require('../utils');
 const { emitToUser } = require('../realtime');
 const { recordPayout } = require('../services/ledger.service');
+const config = require('../config');
 
 router.get('/earnings', auth, async (req, res) => {
   const user = await User.findById(req.user.userId);
@@ -60,8 +61,9 @@ router.get('/payouts', auth, async (req, res) => {
   res.json({ payouts });
 });
 
-const topupSchema = z.object({ amount: z.number().positive().max(50000), method: z.enum(['upi', 'card', 'razorpay']) });
+const topupSchema = z.object({ amount: z.number().positive().max(50000), method: z.enum(['upi', 'card']) });
 router.post('/wallet/topup', auth, async (req, res) => {
+  if (config.isProduction) return res.status(403).json({ error: { code: 'DEMO_ONLY', message: 'Use YouPI wallet top-up in production' } });
   const parsed = topupSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid amount' } });
   const payment = await Payment.create({ userId: req.user.userId, method: parsed.data.method, amount: parsed.data.amount, status: 'released', meta: { reason: 'wallet topup' } });

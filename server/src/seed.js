@@ -115,7 +115,7 @@ async function seed() {
     return Booking.create({ spotId: spot._id, driverId: driver._id, hostId: host._id, startTime: start, endTime: end, type, status, ...money, ...extra, qrToken: Math.random().toString(36).slice(2), gateOtp: String(Math.floor(1000 + Math.random() * 9000)) });
   };
   const activeBooking = await mkBooking(createdSpots[0], drivers[0], hosts[0], new Date(now - 3600000), new Date(now + 4 * 3600000), 'fullDay', 'checkedIn', { checkedInAt: new Date(now - 3300000) });
-  await Payment.create({ bookingId: activeBooking._id, userId: drivers[0]._id, method: 'razorpay', amount: activeBooking.totalAmount, status: 'escrow', meta: { simulate: true } });
+  await Payment.create({ bookingId: activeBooking._id, userId: drivers[0]._id, method: 'wallet', gateway: 'internal', amount: activeBooking.totalAmount, status: 'escrow', meta: { seeded: true } });
   const todayBooking = await mkBooking(createdSpots[1], drivers[1], hosts[0], new Date(now - 2 * 3600000), new Date(now + 2 * 3600000), 'fullDay', 'checkedIn', { checkedInAt: new Date(now - 7200000) });
   await Payment.create({ bookingId: todayBooking._id, userId: drivers[1]._id, method: 'upi', amount: todayBooking.totalAmount, status: 'escrow', meta: { simulate: true } });
   await mkBooking(techpark, drivers[2], hosts[1], new Date(todayStart.getTime() + 20 * 3600000), new Date(tomorrow.getTime() + 8 * 3600000), 'monthly', 'confirmed');

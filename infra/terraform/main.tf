@@ -204,7 +204,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
       {
         Effect = "Allow"
         Action = ["secretsmanager:GetSecretValue"]
-        Resource = [var.mongo_uri_secret_arn, var.jwt_secret_arn, var.redis_auth_secret_arn, var.msg91_auth_key_secret_arn, var.razorpay_key_id_secret_arn, var.razorpay_key_secret_secret_arn]
+        Resource = [var.mongo_uri_secret_arn, var.jwt_secret_arn, var.redis_auth_secret_arn, var.msg91_auth_key_secret_arn, var.youpi_merchant_key_secret_arn, var.youpi_webhook_secret_arn]
       },
       {
         Effect = "Allow"
@@ -233,13 +233,17 @@ locals {
     { name = "ACCESS_TOKEN_TTL", value = "15m" },
     { name = "OTP_PROVIDER", value = var.otp_provider },
     { name = "MSG91_TEMPLATE_ID", value = var.msg91_template_id },
+    { name = "YOUPI_ENABLED", value = tostring(var.youpi_enabled) },
+    { name = "YOUPI_API_URL", value = var.youpi_api_url },
+    { name = "YOUPI_CHECKOUT_URL", value = var.youpi_checkout_url },
+    { name = "YOUPI_MERCHANT_ID", value = var.youpi_merchant_id },
   ]
   base_secrets = [
     { name = "MONGODB_URI", valueFrom = var.mongo_uri_secret_arn },
     { name = "JWT_SECRET", valueFrom = var.jwt_secret_arn },
     { name = "MSG91_AUTH_KEY", valueFrom = var.msg91_auth_key_secret_arn },
-    { name = "RAZORPAY_KEY_ID", valueFrom = var.razorpay_key_id_secret_arn },
-    { name = "RAZORPAY_KEY_SECRET", valueFrom = var.razorpay_key_secret_secret_arn },
+    { name = "YOUPI_MERCHANT_KEY", valueFrom = var.youpi_merchant_key_secret_arn },
+    { name = "YOUPI_WEBHOOK_SECRET", valueFrom = var.youpi_webhook_secret_arn },
   ]
 }
 

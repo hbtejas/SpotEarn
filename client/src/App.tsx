@@ -15,6 +15,7 @@ const HostListPage = lazy(() => import('./pages/HostListPage'));
 const AddSpotPage = lazy(() => import('./pages/AddSpotPage'));
 const BulkPage = lazy(() => import('./pages/BulkPage'));
 const EarningsPage = lazy(() => import('./pages/EarningsPage'));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const GuardPage = lazy(() => import('./pages/GuardPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="host/edit/:id" element={<AddSpotPage />} />
             <Route path="host/bulk" element={<BulkPage />} />
             <Route path="earnings" element={<EarningsPage />} />
+            <Route path="payments" element={<PaymentsPage />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
         </Route>
