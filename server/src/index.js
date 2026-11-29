@@ -20,6 +20,8 @@ const adminRoutes = require('./routes/admin').router;
 const guardRoutes = require('./routes/guard').router;
 const paymentRoutes = require('./routes/payments').router;
 const extrasRoutes = require('./routes/extras').router;
+const uploadRoutes = require('./routes/uploads').router;
+const geoRoutes = require('./routes/geo').router;
 
 const app = express();
 app.set('trust proxy', 1);
@@ -38,6 +40,8 @@ app.use('/api/host', hostRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/guard', guardRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/uploads', uploadRoutes);
+app.use('/api', geoRoutes);
 app.use('/api', extrasRoutes);
 
 app.get('/api/health', (req, res) => {

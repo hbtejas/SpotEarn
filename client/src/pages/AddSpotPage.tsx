@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, ImagePlus, Loader2, MapPin, ShieldCheck, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
+import { uploadImage, readPreview } from '../lib/upload';
 import { useI18n } from '../lib/i18n';
 import { Button, Card, Input, Select, Textarea } from '../components/ui';
 import { MapPicker } from '../components/maps';
@@ -51,11 +52,15 @@ export default function AddSpotPage() {
   const addPhotos = (files: FileList | null) => {
     if (!files) return;
     const remaining = 4 - form.photos.length;
-    Array.from(files).slice(0, remaining).forEach((file) => {
-      if (file.size > 1.5 * 1024 * 1024) { toast.error(`${file.name} is larger than 1.5 MB`); return; }
-      const reader = new FileReader();
-      reader.onload = () => setForm((f) => ({ ...f, photos: [...f.photos, String(reader.result)].slice(0, 4) }));
-      reader.readAsDataURL(file);
+    Array.from(files).slice(0, remaining).forEach(async (file) => {
+      if (file.size > 4 * 1024 * 1024) { toast.error(`${file.name} is larger than 4 MB`); return; }
+      try {
+        const uploaded = await uploadImage(file, 'spots');
+        const preview = uploaded || await readPreview(file);
+        setForm((f) => ({ ...f, photos: [...f.photos, preview].slice(0, 4) }));
+      } catch (error) {
+        toast.error(getErrorMessage(error));
+      }
     });
   };
 

@@ -92,10 +92,13 @@ and PWA icons.
 The repo now contains the first production-scale foundation:
 
 - `infra/terraform/` provisions the AWS Mumbai VPC, ECS Fargate services (API, realtime, worker), ALB, multi-AZ ElastiCache Redis, ECR, IAM, and logs. Atlas is external and must be connected with a private endpoint/peering.
-- `server/src/migrations/normalize.js` (`npm run migrate:normalize --workspace server`) backfills City/Locality/Building references using the expand–contract strategy.
+- `server/src/migrations/normalize.js` (`npm run migrate:normalize --workspace server`) backfills City/Locality/Building references using the expand–contract strategy; new and bulk listings now create and link these records automatically.
 - `server/src/redis.js` enables distributed spot locks and the Socket.io Redis adapter when `REDIS_URL` is set; local mode falls back to Mongo locks.
 - Rotating refresh sessions (`/api/auth/refresh`, `/api/auth/sessions`, `/api/auth/logout`) and RBAC permissions are implemented. Access tokens default to 7 days locally and 15 minutes in production.
 - Idempotency keys protect booking mutations; a double-entry ledger records confirmations, releases, refunds, and payouts.
+- Admin mutations write AuditEvent records and expose `/api/admin/audit`.
+- `/api/uploads/sign` signs Cloudinary uploads when credentials exist; Add Spot/Bulk fall back to local previews when uploads are not configured.
+- City/Locality/Building discovery endpoints are available at `/api/cities`, `/api/cities/:id/localities`, and `/api/buildings/:id`.
 - `load/k6-search-hold.js` defines k6 search/hold scenarios.
 - `.github/workflows/deploy.yml` builds and rolls the ECS services via GitHub OIDC.
 

@@ -1,11 +1,37 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { Spot, Booking, Review } = require('../models');
+const { Spot, Booking, Review, City, Locality, Building } = require('../models');
 const { auth } = require('./auth');
 const { moneyBreakdown, haversine, RUPEE, escapeRegex, maskPhone } = require('../utils');
 const { emitSpot } = require('../realtime');
 
 const ACTIVE = ['hold', 'confirmed', 'checkedIn'];
+
+async function ensureGeoRefs({ hostId, city, locality, buildingName, address, lat, lng, capacity, autoSchedule, status }) {
+  const cityName = String(city || 'Bengaluru').trim();
+  let cityDoc = await City.findOne({ name: cityName });
+  if (!cityDoc) cityDoc = await City.create({ name: cityName, timezone: 'Asia/Kolkata', isActive: true });
+  const localityName = String(locality || buildingName || 'Central').trim();
+  const localityDoc = await Locality.findOneAndUpdate(
+    { cityId: cityDoc._id, name: localityName },
+    { $setOnInsert: { cityId: cityDoc._id, name: localityName, center: { lat, lng }, isActive: true } },
+    { upsert: true, new: true }
+  );
+  const resolvedBuilding = String(buildingName || 'Unassigned building').trim();
+  const building = await Building.findOneAndUpdate(
+    { cityId: cityDoc._id, hostId, name: resolvedBuilding },
+    {
+      $set: { address, location: { type: 'Point', coordinates: [lng, lat] }, lat, lng, status, autoSchedule: autoSchedule || undefined },
+      $setOnInsert: { cityId: cityDoc._id, localityId: localityDoc._id, hostId, name: resolvedBuilding },
+    },
+    { upsert: true, new: true }
+  );
+  if (capacity && capacity > (building.capacity || 1)) {
+    building.capacity = capacity;
+    await building.save();
+  }
+  return { cityId: cityDoc._id, localityId: localityDoc._id, buildingId: building._id };
+}
 
 async function overlapCount(spotId, start, end, excludeBookingId = null) {
   const q = {
@@ -130,9 +156,23 @@ router.post('/', auth, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
   const data = parsed.data;
   if (!data.pricePerDay && !data.pricePerMonth) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Provide at least daily or monthly price' } });
+  const refs = await ensureGeoRefs({
+    hostId: req.user.userId,
+    city: data.city,
+    locality: data.locality,
+    buildingName: data.buildingName || data.title,
+    address: data.address,
+    lat: data.lat,
+    lng: data.lng,
+    capacity: 1,
+    autoSchedule: data.autoSchedule,
+    status: 'approved',
+  });
   const spot = await Spot.create({
     hostId: req.user.userId,
     ...data,
+    ...refs,
+    timezone: 'Asia/Kolkata',
     location: { type: 'Point', coordinates: [data.lng, data.lat] },
     lat: data.lat,
     lng: data.lng,
@@ -204,8 +244,22 @@ router.post('/bulk', auth, async (req, res) => {
   const parsed = bulkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
   const d = parsed.data;
+  const refs = await ensureGeoRefs({
+    hostId: req.user.userId,
+    city: d.city,
+    locality: d.locality,
+    buildingName: d.buildingName,
+    address: d.address,
+    lat: d.lat,
+    lng: d.lng,
+    capacity: d.count,
+    autoSchedule: { start: d.nightStart, end: d.nightEnd, days: [0, 1, 2, 3, 4, 5, 6] },
+    status: 'approved',
+  });
   const spot = await Spot.create({
     hostId: req.user.userId,
+    ...refs,
+    timezone: 'Asia/Kolkata',
     title: `${d.buildingName} - ${d.count} shared spots`,
     address: d.address,
     city: d.city,

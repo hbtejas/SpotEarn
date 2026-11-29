@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { setup, reset, close, makeUser, makeSpot, tokenFor, futureRange, phone } = require('./helpers');
 const { app } = require('../src/index');
-const { User, Spot, Booking, Payment, Dispute, Review, LedgerEntry } = require('../src/models');
+const { User, Spot, Booking, Payment, Dispute, Review, LedgerEntry, City, Building, AuditEvent } = require('../src/models');
 
 beforeEach(async () => { await setup(); });
 after(async () => { await close(); });
@@ -160,6 +160,34 @@ test('idempotency keys prevent duplicate holds', async () => {
   assert.equal(second.status, 200);
   assert.equal(String(first.body.booking._id), String(second.body.booking._id));
   assert.equal(await Booking.countDocuments({ spotId: spot._id }), 1);
+});
+
+test('spot creation normalizes city/building references and uploads require configuration', async () => {
+  const host = await makeUser({ role: 'host' });
+  const created = await request(app).post('/api/spots').set(auth(tokenFor(host))).send({
+    title: 'Normalized API spot', address: 'Indiranagar, Bengaluru', city: 'Bengaluru', locality: 'Indiranagar',
+    lat: 12.9784, lng: 77.6408, vehicleTypes: ['sedan'], pricePerHour: 50, pricePerDay: 250,
+    amenities: { covered: true }, gateInstructions: 'Gate 1',
+  });
+  assert.equal(created.status, 200);
+  assert.ok(created.body.cityId);
+  assert.ok(created.body.buildingId);
+  assert.equal(await City.countDocuments(), 1);
+  assert.equal(await Building.countDocuments(), 1);
+  const cities = await request(app).get('/api/cities');
+  assert.equal(cities.status, 200);
+  assert.equal(cities.body.cities.length, 1);
+  const signed = await request(app).post('/api/uploads/sign').set(auth(tokenFor(host))).send({ folder: 'spots' });
+  assert.equal(signed.status, 503);
+});
+
+test('admin approvals create audit records', async () => {
+  const admin = await makeUser({ role: 'admin' });
+  const host = await makeUser({ role: 'host' });
+  const spot = await makeSpot(host, { status: 'pending' });
+  const approved = await request(app).patch(`/api/admin/spots/${spot._id}/approve`).set(auth(tokenFor(admin))).send({ status: 'approved' });
+  assert.equal(approved.status, 200);
+  assert.equal(await AuditEvent.countDocuments({ action: 'spot.approve' }), 1);
 });
 
 test('admin-only operations, approvals, blocking, and dispute refunds', async () => {

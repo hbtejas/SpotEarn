@@ -52,6 +52,8 @@ module.exports = {
   mockOtp: process.env.MOCK_OTP || '123456',
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
     uploadPreset: process.env.CLOUDINARY_UNSIGNED_PRESET || '',
   },
   razorpay: {

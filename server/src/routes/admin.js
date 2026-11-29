@@ -2,6 +2,7 @@ const router = require('express').Router();
 const { z } = require('zod');
 const { auth, publicUser } = require('./auth');
 const { hasPermission, requirePermission, requireAnyPermission } = require('../permissions');
+const { recordAudit } = require('../services/audit.service');
 const { User, Spot, Booking, Dispute, Payment } = require('../models');
 const { RUPEE, escapeRegex } = require('../utils');
 
@@ -40,8 +41,10 @@ router.get('/spots', auth, adminOnly, requirePermission('admin:read'), async (re
 router.patch('/spots/:id/approve', auth, adminOnly, requirePermission('spots:approve'), async (req, res) => {
   const spot = await Spot.findById(req.params.id);
   if (!spot) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Spot not found' } });
+  const before = spot.status;
   spot.status = req.body.status === 'rejected' ? 'rejected' : 'approved';
   await spot.save();
+  await recordAudit(req, 'spot.approve', 'spot', spot._id, { status: before }, { status: spot.status });
   res.json({ spot });
 });
 
@@ -52,8 +55,10 @@ router.get('/users', auth, adminOnly, requirePermission('admin:read'), async (re
 });
 
 router.patch('/users/:id/block', auth, adminOnly, requirePermission('users:block'), async (req, res) => {
+  const before = await User.findById(req.params.id);
   const user = await User.findByIdAndUpdate(req.params.id, { blocked: req.body.blocked }, { new: true });
   if (!user) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'User not found' } });
+  await recordAudit(req, 'user.block', 'user', user._id, { blocked: before?.blocked }, { blocked: user.blocked });
   res.json({ user: publicUser(user) });
 });
 
@@ -83,7 +88,14 @@ router.patch('/disputes/:id', auth, adminOnly, requireAnyPermission(['disputes:r
     await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: parsed.data.refundAmount } });
   }
   await dispute.save();
+  await recordAudit(req, 'dispute.resolve', 'dispute', dispute._id, null, { status: dispute.status, refundAmount: dispute.refundAmount });
   res.json({ dispute });
+});
+
+router.get('/audit', auth, adminOnly, requirePermission('audit:read'), async (req, res) => {
+  const { AuditEvent } = require('../models');
+  const events = await AuditEvent.find().sort({ createdAt: -1 }).limit(100).populate('actorId', 'name phone');
+  res.json({ events });
 });
 
 module.exports = { router, adminOnly };

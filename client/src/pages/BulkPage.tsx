@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, Building2, ImagePlus, Loader2, Moon, Trash2 } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
+import { uploadImage, readPreview } from '../lib/upload';
 import { useI18n } from '../lib/i18n';
 import { Button, Card, Input, Range, Select, Textarea } from '../components/ui';
 import { MapPicker } from '../components/maps';
@@ -23,10 +24,15 @@ export default function BulkPage() {
 
   const addPhotos = (files: FileList | null) => {
     if (!files) return;
-    Array.from(files).slice(0, 4 - form.photos.length).forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = () => setForm((f) => ({ ...f, photos: [...f.photos, String(reader.result)].slice(0, 4) }));
-      reader.readAsDataURL(file);
+    Array.from(files).slice(0, 4 - form.photos.length).forEach(async (file) => {
+      if (file.size > 4 * 1024 * 1024) { toast.error(`${file.name} is larger than 4 MB`); return; }
+      try {
+        const uploaded = await uploadImage(file, 'buildings');
+        const preview = uploaded || await readPreview(file);
+        setForm((f) => ({ ...f, photos: [...f.photos, preview].slice(0, 4) }));
+      } catch (error) {
+        toast.error(getErrorMessage(error));
+      }
     });
   };
 
