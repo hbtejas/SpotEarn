@@ -24,7 +24,7 @@ React, Express, Mongoose, Socket.io, Zod, JWT, YouPI API/checkout, Atlas, Redis 
 
 - 56 backend tests pass, including exact paise boundaries, idempotent money migration, concurrent confirmation, extension settlement, payout lifecycle/rollback, authorization/RBAC, admin OIDC fail-closed, infrastructure, YouPI observed/reconciled, migration, and socket.
 - Playwright Chromium/Firefox/WebKit/mobile Chrome: 8/8 pass.
-- Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
+- Lighthouse production preview: Performance 86, Accessibility 100, Best Practices 100, SEO 92.
 - Production dependency audit: 0 vulnerabilities.
 - Full browser QA passes: booking/conflict/realtime/monthly/host-admin flows, hero, scroll, dropdown, UI journeys, axe 0 violations, responsive document overflow 0 at 320/360/390/768/1440.
 - Scroll audit passes at 320/360/390/768/1440 in dev and production preview: headers stay sticky, anchors clear the header, horizontal drift and long tasks are 0, and offscreen/touch animations pause.
@@ -57,7 +57,7 @@ Gaps: CSP for YouPI iframe/Cloudinary, browser security testing, deployment secr
 
 ## Performance observations
 
-Current production chunks (Vite 8/Rolldown): main/app ~102 kB, UI shared ~171 kB, React vendor ~112 kB, map ~292 kB, motion ~115 kB, Earnings/Recharts ~366 kB, QR scanner ~368 kB; PWA precache ~1.97 MB. Local Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92. Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms. Hero scroll timing is ~16.67 ms average, ~16.8 ms p95, 0 frames over 50 ms, 0 long tasks at all five audited widths. Full staging k6 p95 evidence is still pending.
+Current production chunks (Vite 8/Rolldown): main/app ~102 kB, UI shared ~171 kB, React vendor ~112 kB, map ~292 kB, motion ~115 kB, Earnings/Recharts ~366 kB, QR scanner ~368 kB; PWA precache ~1.97 MB. Local Lighthouse production preview: Performance 86, Accessibility 100, Best Practices 100, SEO 92. Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms. Hero scroll timing is ~16.67 ms average, ~16.8 ms p95, 0 frames over 50 ms, 0 long tasks at all five audited widths. Full staging k6 p95 evidence is still pending.
 
 ## Technical debt
 

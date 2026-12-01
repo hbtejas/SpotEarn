@@ -65,7 +65,7 @@ Legend: Working / Partial / Broken / Not implemented / External config / Manual 
 | Integer paise / transactional financial writes | Working locally; exactness, rollback, concurrency, idempotent jobs, and migration tests pass |
 | Axe WCAG | Working (0 violations on audited screens) |
 | Firefox/Safari | Working via Playwright Chromium/Firefox/WebKit/mobile Chrome |
-| Lighthouse/k6 | Lighthouse production run 88/100/96/92; k6 staging load pending |
+| Lighthouse/k6 | Lighthouse production run 86/100/100/92; k6 staging load pending |
 | Web push notifications | Implemented with VAPID capability gating and Profile opt-in; live delivery pending |
 | BullMQ workers | Implemented with deterministic repeats and cron fallback; live Redis drill pending |
 | Redis distributed locks/socket adapter | Partial (optional; unverified with live Redis) |

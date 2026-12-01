@@ -18,7 +18,7 @@ It is still **not cleared for real-money production** because these require exte
 | Production build (`npm run build`, Vite 8 + PWA 2) | Pass |
 | Full browser QA (`npm run test:qa`) | **FULL QA: PASS** |
 | Playwright Chromium/Firefox/WebKit/mobile Chrome | **8 passed** |
-| Lighthouse production preview | Performance 88, Accessibility 100, Best Practices 96, SEO 92 |
+| Lighthouse production preview | Performance 86, Accessibility 100, Best Practices 100, SEO 92 |
 | k6 local smoke | 290 requests, 0 failed, nearby p95 86.14 ms |
 | Local BullMQ/Redis | Queue mode `bullmq`, repeat jobs completed |
 | Local push capability | `pushEnabled:true`, VAPID capability endpoint enabled |

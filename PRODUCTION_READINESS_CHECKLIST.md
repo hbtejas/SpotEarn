@@ -14,7 +14,7 @@ Branch: `release/staging-hardening`
 - [x] Scrolling: sticky headers, anchors, no horizontal drift/long tasks, paused offscreen/touch animations.
 - [x] Hero CTA above fold; no Hindi; favicon SVG/PNG/ICO; targeted homepage refresh.
 - [x] Production dependency audit: 0 vulnerabilities.
-- [x] Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
+- [x] Lighthouse production preview: Performance 86, Accessibility 100, Best Practices 100, SEO 92.
 - [x] Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms.
 - [x] Local BullMQ/Redis mode verified with completed repeat jobs and Redis realtime adapter.
 - [x] Local VAPID capability enabled (`pushEnabled:true`).

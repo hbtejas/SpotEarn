@@ -24,7 +24,7 @@
 | BUG-018 | High | Admin auth | No OIDC/SSO boundary | PKCE login/callback, JWKS verification, MFA/group checks, cookie auth, OIDC UI | Fail-closed tests pass; live IdP validation pending |
 | BUG-019 | High | Payouts | No provider/state/refund workflow | Manual provider, lifecycle, UTR, idempotency, refunds, balanced ledger, admin UI | Payout lifecycle/rollback tests pass |
 | BUG-020 | Medium | Observability | No structured logs/metrics/error capture | JSON logs, request metrics, health flags, optional Sentry | Infrastructure tests pass; external alerting pending |
-| BUG-021 | Medium | Browser/deps | Chrome-only QA, no perf evidence, vulnerable Vite | Playwright 4-browser suite, Lighthouse, Vite 8/PWA 2 | 8 Playwright tests pass; Lighthouse 88/100/96/92 |
+| BUG-021 | Medium | Browser/deps | Chrome-only QA, no perf evidence, vulnerable Vite | Playwright 4-browser suite, Lighthouse, Vite 8/PWA 2 | 8 Playwright tests pass; Lighthouse 86/100/100/92 |
 
 ## External verification pending (code complete, do not claim live)
 
@@ -46,7 +46,7 @@
 - `npm test`: **56 pass, 0 fail**.
 - `npm run test:qa`: **FULL QA: PASS** (flows, hero, scroll, realtime, failure, monthly, host/admin, axe, responsive, release config).
 - `npx playwright test`: **8/8 pass** (Chromium, Firefox, WebKit, mobile Chrome).
-- Production Lighthouse: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
+- Production Lighthouse: Performance 86, Accessibility 100, Best Practices 100, SEO 92.
 - `npm run build`: Vite 8 + PWA 2 production build passes.
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Full `npm audit`: 4 moderate dev-only glob/minimatch transitive advisories.
