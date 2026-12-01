@@ -20,7 +20,9 @@
     "test:cross-browser": "playwright test",
     "audit:lighthouse": "node scripts/lighthouse-audit.mjs",
     "test:load": "k6 run load/k6-search-hold.js",
+    "test:load:smoke": "k6 run -e LOAD_PROFILE=smoke load/k6-search-hold.js",
     "youpi:webhook": "node scripts/youpi-webhook-send.mjs",
+    "generate:vapid": "node scripts/generate-vapid.mjs",
     "worker": "npm run worker --workspace server"
   },
   "devDependencies": {

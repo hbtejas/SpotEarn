@@ -100,7 +100,7 @@ The repo now contains the first production-scale foundation:
 - Wallet, escrow, refund, release, payout, dispute, top-up, and YouPI fulfillment mutations run in MongoDB transactions with conditional claims and idempotent job handling. Production requires a replica set/sharded cluster; the health endpoint reports `transactions`.
 - Organization/building membership scope, guard-device binding, socket booking-room authorization, and dispute IDOR protections are enforced for hosts, managers, finance, support, and admins.
 - BullMQ workers replace cron when `REDIS_URL` is set (`QUEUE_MODE=auto`); deterministic repeat jobs use the existing atomic services, with a local cron fallback.
-- Web Push subscriptions, PWA push handling, Profile opt-in, VAPID capability gating, and notification delivery are implemented. Generate keys with `npx web-push generate-vapid-keys`.
+- Web Push subscriptions, PWA push handling, Profile opt-in, VAPID capability gating, and notification delivery are implemented. Generate local keys with `npm run generate:vapid`; production should use managed VAPID secrets.
 - Admin OIDC/Cognito login (PKCE, JWKS, MFA/group checks), finance payout approval/settlement/reversal, structured JSON logs, request metrics, optional Sentry, and expanded health flags are implemented.
 - `server/src/redis.js` enables distributed spot locks and the Socket.io Redis adapter when `REDIS_URL` is set; local mode falls back to Mongo locks.
 - Rotating refresh sessions (`/api/auth/refresh`, `/api/auth/sessions`, `/api/auth/logout`) and RBAC permissions are implemented. Access tokens default to 7 days locally and 15 minutes in production.
@@ -149,7 +149,8 @@ Cross-browser and performance checks:
 npx playwright install chromium firefox webkit
 npm run test:cross-browser
 npm run audit:lighthouse
-npm run test:load   # requires k6 and a staging URL
+npm run test:load:smoke   # local k6 smoke; p95 threshold
+npm run test:load         # full k6 profile against staging
 ```
 
 `npm test` runs pricing, money, infrastructure, API/integration, payout, authorization/RBAC, admin-auth, Socket.io, migration, and YouPI tests.

@@ -19,6 +19,9 @@ It is still **not cleared for real-money production** because these require exte
 | Full browser QA (`npm run test:qa`) | **FULL QA: PASS** |
 | Playwright Chromium/Firefox/WebKit/mobile Chrome | **8 passed** |
 | Lighthouse production preview | Performance 88, Accessibility 100, Best Practices 96, SEO 92 |
+| k6 local smoke | 290 requests, 0 failed, nearby p95 86.14 ms |
+| Local BullMQ/Redis | Queue mode `bullmq`, repeat jobs completed |
+| Local push capability | `pushEnabled:true`, VAPID capability endpoint enabled |
 | Axe core + extra | 0 violations |
 | Responsive 320–1440 | 0 document overflow |
 | Hero audit | Pass at 390/1440; CTA above fold |

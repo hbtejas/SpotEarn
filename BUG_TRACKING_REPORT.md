@@ -31,11 +31,11 @@
 | ID | Severity | Area | Issue | Required action |
 |---|---|---|---|---|
 | OPN-003 | High | Admin | OIDC code is implemented but a real Cognito/OIDC IdP was not available | Configure IdP, verify MFA/group/cookie/logout in staging |
-| OPN-004 | High | Queues | BullMQ code exists; no live Redis worker integration test | Run Redis + separate worker and duplicate-job drill |
+| OPN-004 | High | Queues | Local BullMQ mode/repeat jobs verified; multi-process shared-DB worker drill remains | Run Redis + two workers against staging and duplicate-job drill |
 | OPN-005 | High | YouPI | No live self-hosted gateway staging test | Deploy HTTPS YouPI, run low-value UPI E2E |
 | OPN-006 | High | Payouts | Manual provider only; no automated bank/PSP rail | Complete provider KYC/API/webhook/reconciliation |
-| OPN-008 | Medium | Push | VAPID keys and real device delivery not tested | Generate keys, HTTPS, install PWA, verify pushes |
-| OPN-010 | Medium | Performance | Local Lighthouse pass; k6 staging p95 absent | Run k6 against staging under approved load |
+| OPN-008 | Medium | Push | Local VAPID capability is enabled; real-device delivery remains | Install PWA over HTTPS and verify pushes |
+| OPN-010 | Medium | Performance | Local k6 smoke p95 86.14 ms; full staging load evidence absent | Run full k6 profile against staging under approved load |
 | OPN-011 | Medium | Observability | Sentry/OTLP configured only optionally | Connect DSN/collector, dashboards, alert routing |
 | OPN-012 | Low | Dev deps | Dev-only glob/minimatch transitive advisories remain | Track Workbox/plugin upstream fix; production audit 0 |
 | OPN-013 | High | Deployment | Money migration not executed on production Atlas | Backup, dry-run, `--apply --confirm`, verify, retain report |
@@ -51,6 +51,9 @@
 - `npm audit --omit=dev`: **0 vulnerabilities**.
 - Full `npm audit`: 4 moderate dev-only glob/minimatch transitive advisories.
 - Money migration dry-run and legacy/apply/verify tests pass.
+- Local BullMQ/Redis mode verified with repeat jobs and realtime Redis adapter.
+- Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms.
+- Local VAPID capability enabled (`pushEnabled:true`).
 
 ## Status
 

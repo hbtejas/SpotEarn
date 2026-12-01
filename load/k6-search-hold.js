@@ -1,7 +1,18 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-export const options = {
+const smoke = __ENV.LOAD_PROFILE === 'smoke';
+
+export const options = smoke ? {
+  scenarios: {
+    search: { executor: 'constant-vus', vus: 5, duration: '15s', exec: 'search' },
+  },
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    'http_req_duration{endpoint:nearby}': ['p(95)<500'],
+    checks: ['rate>0.99'],
+  },
+} : {
   scenarios: {
     search: {
       executor: 'ramping-vus',

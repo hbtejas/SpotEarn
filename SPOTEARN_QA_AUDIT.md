@@ -57,7 +57,7 @@ Gaps: CSP for YouPI iframe/Cloudinary, browser security testing, deployment secr
 
 ## Performance observations
 
-Current production chunks (Vite 8/Rolldown): main/app ~102 kB, UI shared ~171 kB, React vendor ~112 kB, map ~292 kB, motion ~115 kB, Earnings/Recharts ~366 kB, QR scanner ~368 kB; PWA precache ~1.97 MB. Local Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92. Hero scroll timing is ~16.67 ms average, ~16.8 ms p95, 0 frames over 50 ms, 0 long tasks at all five audited widths. No staging k6 p95 evidence yet.
+Current production chunks (Vite 8/Rolldown): main/app ~102 kB, UI shared ~171 kB, React vendor ~112 kB, map ~292 kB, motion ~115 kB, Earnings/Recharts ~366 kB, QR scanner ~368 kB; PWA precache ~1.97 MB. Local Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92. Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms. Hero scroll timing is ~16.67 ms average, ~16.8 ms p95, 0 frames over 50 ms, 0 long tasks at all five audited widths. Full staging k6 p95 evidence is still pending.
 
 ## Technical debt
 

@@ -15,6 +15,9 @@ Branch: `release/staging-hardening`
 - [x] Hero CTA above fold; no Hindi; favicon SVG/PNG/ICO; targeted homepage refresh.
 - [x] Production dependency audit: 0 vulnerabilities.
 - [x] Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
+- [x] Local k6 smoke: 290 requests, 0 failed, nearby p95 86.14 ms.
+- [x] Local BullMQ/Redis mode verified with completed repeat jobs and Redis realtime adapter.
+- [x] Local VAPID capability enabled (`pushEnabled:true`).
 - [x] Health endpoint, transaction check, production config fail-fast, blank-seed check, queue/payment/OTP/admin/push mode flags.
 - [x] JWT refresh rotation/revocation; blocked-account checks.
 - [x] YouPI HMAC raw-body verification, timestamp, replay/UTR idempotency; observed/reconciled separation.
