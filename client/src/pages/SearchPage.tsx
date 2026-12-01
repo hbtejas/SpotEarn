@@ -181,7 +181,7 @@ export default function SearchPage() {
           </div>
         )}
 
-        <div className="sticky top-[72px] z-30 border-b border-line bg-canvas/95 py-3 backdrop-blur-xl md:static md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        <div className="sticky top-[72px] z-30 border-b border-line bg-canvas py-3 md:static md:border-0 md:bg-transparent md:p-0">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <SearchIcon size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-2" aria-hidden="true" />

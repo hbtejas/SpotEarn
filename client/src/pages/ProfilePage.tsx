@@ -9,6 +9,7 @@ import { useAuth } from '../store/auth';
 import { disconnectSocket } from '../lib/socket';
 import { INR } from '../lib/format';
 import { CountUp, PageTransition } from '../components/common';
+import PushOptIn from '../components/PushOptIn';
 import { Button, Card, Input, Select } from '../components/ui';
 import type { VehicleType } from '../lib/types';
 
@@ -104,7 +105,10 @@ export default function ProfilePage() {
 
         <Card className="p-5 md:p-6">
           <p className="mb-4 font-display font-bold">{t('settings')}</p>
-          <Button variant="danger" className="w-full" onClick={doLogout}><LogOut size={16} aria-hidden="true" /> {t('logout')}</Button>
+          <div className="space-y-3">
+            <PushOptIn />
+            <Button variant="danger" className="w-full" onClick={doLogout}><LogOut size={16} aria-hidden="true" /> {t('logout')}</Button>
+          </div>
         </Card>
       </div>
     </PageTransition>

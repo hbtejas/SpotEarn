@@ -7,6 +7,9 @@ import 'leaflet/dist/leaflet.css';
 import './index.css';
 import App from './App';
 import { I18nProvider } from './lib/i18n';
+import { registerSW } from 'virtual:pwa-register';
+
+registerSW({ immediate: true });
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15000, refetchOnWindowFocus: false } },

@@ -6,12 +6,12 @@ const { createHold, confirmBooking, checkin, checkout, cancelBooking, extendBook
 const { emitBooking } = require('../realtime');
 const { idempotency } = require('../middleware/idempotency');
 const { hasPermission } = require('../permissions');
+const { attachScope, canAccessBooking } = require('../middleware/scope');
 
 async function participant(req, res) {
-  const booking = await Booking.findById(req.params.id);
+  const booking = await Booking.findById(req.params.id).populate('spotId', 'buildingId organizationId hostId');
   if (!booking) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Booking not found' } }); return null; }
-  const allowed = [String(booking.driverId), String(booking.hostId)].includes(String(req.user.userId)) || hasPermission(req.user, 'admin:access');
-  if (!allowed) { res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } }); return null; }
+  if (!(await canAccessBooking(req, booking, booking.spotId))) { res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } }); return null; }
   return booking;
 }
 
@@ -49,21 +49,17 @@ router.get('/my', auth, async (req, res) => {
   res.json({ bookings });
 });
 
-router.get('/:id', auth, async (req, res) => {
+router.get('/:id', auth, attachScope, async (req, res) => {
+  const access = await participant(req, res);
+  if (!access) return;
   const booking = await Booking.findById(req.params.id).populate('spotId').populate('driverId', 'name phone vehicleNumber').populate('hostId', 'name phone rating');
-  if (!booking) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Booking not found' } });
-  const driverId = String(booking.driverId?._id || booking.driverId);
-  const hostId = String(booking.hostId?._id || booking.hostId);
-  if (![driverId, hostId].includes(String(req.user.userId)) && req.user.role !== 'admin') {
-    return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
-  }
   res.json({ booking });
 });
 
-router.post('/:id/checkin', auth, async (req, res) => {
+router.post('/:id/checkin', auth, attachScope, async (req, res) => {
   const booking = await participant(req, res);
   if (!booking) return;
-  if (String(booking.driverId) !== String(req.user.userId) && req.user.role !== 'admin') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Only the driver can check in here' } });
+  if (String(booking.driverId) !== String(req.user.userId) && !hasPermission(req.user, 'admin:access')) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Only the driver can check in here' } });
   const schema = z.object({ otp: z.string().optional(), photo: z.string().optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
@@ -75,7 +71,7 @@ router.post('/:id/checkin', auth, async (req, res) => {
   }
 });
 
-router.post('/:id/checkout', auth, idempotency('booking:checkout'), async (req, res) => {
+router.post('/:id/checkout', auth, attachScope, idempotency('booking:checkout'), async (req, res) => {
   const authBooking = await participant(req, res);
   if (!authBooking) return;
   try {
@@ -87,7 +83,7 @@ router.post('/:id/checkout', auth, idempotency('booking:checkout'), async (req, 
 });
 
 router.post('/:id/extend', auth, idempotency('booking:extend'), async (req, res) => {
-  const schema = z.object({ minutes: z.enum([30, 60]) });
+  const schema = z.object({ minutes: z.number().int().refine((value) => value === 30 || value === 60, 'Choose 30 or 60 minutes') });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Choose 30 or 60 minutes' } });
   try {
@@ -98,16 +94,21 @@ router.post('/:id/extend', auth, idempotency('booking:extend'), async (req, res)
   }
 });
 
-router.post('/:id/cancel', auth, idempotency('booking:cancel'), async (req, res) => {
+router.post('/:id/cancel', auth, attachScope, idempotency('booking:cancel'), async (req, res) => {
+  const access = await participant(req, res);
+  if (!access) return;
   try {
-    const booking = await cancelBooking(req.params.id, req.user.userId, req.user.role);
+    const effectiveRole = hasPermission(req.user, 'admin:access') ? 'admin' : req.user.role;
+    const booking = await cancelBooking(req.params.id, req.user.userId, effectiveRole);
     res.json({ booking });
   } catch (err) {
     res.status(err.status || 500).json({ error: { code: err.code || 'ERROR', message: err.message } });
   }
 });
 
-router.post('/:id/host-early-return', auth, async (req, res) => {
+router.post('/:id/host-early-return', auth, attachScope, async (req, res) => {
+  const access = await participant(req, res);
+  if (!access) return;
   try {
     const booking = await hostEarlyReturn(req.params.id, req.user.userId);
     res.json({ booking });
@@ -116,14 +117,14 @@ router.post('/:id/host-early-return', auth, async (req, res) => {
   }
 });
 
-router.get('/:id/messages', auth, async (req, res) => {
+router.get('/:id/messages', auth, attachScope, async (req, res) => {
   const booking = await participant(req, res);
   if (!booking) return;
   const messages = await Message.find({ bookingId: req.params.id }).sort({ createdAt: 1 }).populate('senderId', 'name');
   res.json({ messages });
 });
 
-router.post('/:id/messages', auth, async (req, res) => {
+router.post('/:id/messages', auth, attachScope, async (req, res) => {
   const booking = await participant(req, res);
   if (!booking) return;
   const schema = z.object({ text: z.string().min(1).max(1000) });
@@ -134,7 +135,7 @@ router.post('/:id/messages', auth, async (req, res) => {
   res.json({ message: msg });
 });
 
-router.post('/:id/review', auth, async (req, res) => {
+router.post('/:id/review', auth, attachScope, async (req, res) => {
   const booking = await participant(req, res);
   if (!booking) return;
   const schema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(500).optional() });

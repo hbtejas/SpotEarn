@@ -159,7 +159,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas">
         <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-4 px-5 md:px-10">
           <div className="flex items-center gap-6">
             <Logo />

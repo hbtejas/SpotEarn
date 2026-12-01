@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { syncMoneyDocument } = require('./money');
 
 const VEHICLE_TYPES = ['bike', 'scooter', 'hatchback', 'sedan', 'suv', 'ev'];
 const BOOKING_STATUSES = ['hold', 'confirmed', 'checkedIn', 'checkedOut', 'cancelled', 'noShow'];
@@ -15,6 +16,7 @@ const userSchema = new mongoose.Schema(
     vehicleNumber: { type: String },
     vehicleType: { type: String, enum: VEHICLE_TYPES },
     walletBalance: { type: Number, default: 0 },
+    walletBalancePaise: { type: Number, min: 0 },
     rating: { type: Number, default: 5 },
     reviewCount: { type: Number, default: 0 },
     isVerified: { type: Boolean, default: true },
@@ -51,6 +53,9 @@ const spotSchema = new mongoose.Schema({
   pricePerHour: { type: Number, required: true },
   pricePerDay: { type: Number },
   pricePerMonth: { type: Number },
+  pricePerHourPaise: { type: Number, min: 0 },
+  pricePerDayPaise: { type: Number, min: 0 },
+  pricePerMonthPaise: { type: Number, min: 0 },
   amenities: amenitySchema,
   isListed: { type: Boolean, default: true, index: true },
   autoHidden: { type: Boolean, default: false },
@@ -76,6 +81,8 @@ const bookingSchema = new mongoose.Schema({
   spotId: { type: mongoose.Schema.Types.ObjectId, ref: 'Spot', required: true, index: true },
   driverId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   hostId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  buildingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Building', index: true },
+  organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', index: true },
   startTime: { type: Date, required: true, index: true },
   endTime: { type: Date, required: true, index: true },
   type: { type: String, enum: ['hourly', 'fullDay', 'monthly'], required: true },
@@ -86,6 +93,11 @@ const bookingSchema = new mongoose.Schema({
   gst: Number,
   totalAmount: Number,
   hostEarning: Number,
+  baseAmountPaise: { type: Number, min: 0 },
+  commissionPaise: { type: Number, min: 0 },
+  gstPaise: { type: Number, min: 0 },
+  totalAmountPaise: { type: Number, min: 0 },
+  hostEarningPaise: { type: Number, min: 0 },
   holdExpiresAt: Date,
   paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
   qrToken: { type: String, unique: true, sparse: true },
@@ -100,6 +112,9 @@ const bookingSchema = new mongoose.Schema({
   overstayAmount: { type: Number, default: 0 },
   overstayUnpaid: { type: Number, default: 0 },
   refundAmount: { type: Number, default: 0 },
+  overstayAmountPaise: { type: Number, min: 0 },
+  overstayUnpaidPaise: { type: Number, min: 0 },
+  refundAmountPaise: { type: Number, min: 0 },
   hostEarlyReturnAt: Date,
   reminded15: { type: Boolean, default: false },
   renewalReminded: { type: Boolean, default: false },
@@ -107,12 +122,15 @@ const bookingSchema = new mongoose.Schema({
   vehicleNumber: String,
 }, { timestamps: true });
 bookingSchema.index({ spotId: 1, status: 1, startTime: 1, endTime: 1 });
+bookingSchema.index({ buildingId: 1, status: 1 });
+bookingSchema.index({ organizationId: 1, status: 1 });
 
 const paymentSchema = new mongoose.Schema({
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', index: true },
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   method: { type: String, enum: ['upi', 'card', 'wallet', 'razorpay', 'youpi'], required: true },
   amount: { type: Number, required: true },
+  amountPaise: { type: Number, min: 0 },
   status: { type: String, enum: ['created', 'escrow', 'released', 'refunded', 'failed', 'due'], default: 'created' },
   gateway: { type: String, enum: ['youpi', 'razorpay', 'internal'], default: 'internal' },
   purpose: { type: String, enum: ['booking', 'wallet_topup'], default: 'booking' },
@@ -135,9 +153,11 @@ const paymentSchema = new mongoose.Schema({
   providerOrderId: String,
   providerPaymentId: String,
   refundedAmount: { type: Number, default: 0 },
+  refundedAmountPaise: { type: Number, min: 0 },
   meta: mongoose.Schema.Types.Mixed,
 }, { timestamps: true });
 paymentSchema.index({ bookingId: 1, status: 1 });
+paymentSchema.index({ bookingId: 1 }, { unique: true, partialFilterExpression: { status: 'escrow' }, name: 'unique_escrow_per_booking' });
 paymentSchema.index({ gatewayOrderId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ youpiPaymentId: 1 }, { unique: true, sparse: true });
 paymentSchema.index({ utr: 1 }, { unique: true, sparse: true });
@@ -162,10 +182,24 @@ reviewSchema.index({ bookingId: 1, fromId: 1 }, { unique: true });
 const payoutSchema = new mongoose.Schema({
   hostId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   amount: { type: Number, required: true },
+  amountPaise: { type: Number, min: 0 },
   upiId: { type: String, required: true },
-  status: { type: String, enum: ['requested', 'paid', 'rejected'], default: 'requested' },
+  status: { type: String, enum: ['requested', 'approved', 'processing', 'paid', 'failed', 'rejected'], default: 'requested', index: true },
+  provider: { type: String, default: 'manual' },
+  providerRef: String,
+  utr: String,
+  failureReason: String,
+  adminNote: String,
+  idempotencyKey: String,
+  processedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  approvedAt: Date,
+  paidAt: Date,
+  failedAt: Date,
+  rejectedAt: Date,
   processedAt: Date,
 }, { timestamps: true });
+payoutSchema.index({ hostId: 1, status: 1 });
+payoutSchema.index({ idempotencyKey: 1 }, { unique: true, sparse: true });
 
 const disputeSchema = new mongoose.Schema({
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', required: true },
@@ -174,6 +208,7 @@ const disputeSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   status: { type: String, enum: ['open', 'resolved', 'rejected'], default: 'open' },
   refundAmount: { type: Number, default: 0 },
+  refundAmountPaise: { type: Number, min: 0 },
   adminNote: { type: String, default: '' },
   resolvedAt: Date,
 }, { timestamps: true });
@@ -290,6 +325,8 @@ const ledgerEntrySchema = new mongoose.Schema({
   account: { type: String, required: true, index: true },
   debit: { type: Number, default: 0 },
   credit: { type: Number, default: 0 },
+  debitPaise: { type: Number, min: 0 },
+  creditPaise: { type: Number, min: 0 },
   currency: { type: String, default: 'INR' },
   bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', index: true },
   paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment', index: true },
@@ -341,6 +378,54 @@ const youpiWebhookDeliverySchema = new mongoose.Schema({
   lastError: String,
 }, { timestamps: true });
 youpiWebhookDeliverySchema.index({ provider: 1, deliveryId: 1 }, { unique: true });
+
+userSchema.pre('validate', function syncUserMoney() {
+  syncMoneyDocument(this, [['walletBalancePaise', 'walletBalance']]);
+});
+
+spotSchema.pre('validate', function syncSpotMoney() {
+  syncMoneyDocument(this, [
+    ['pricePerHourPaise', 'pricePerHour'],
+    ['pricePerDayPaise', 'pricePerDay'],
+    ['pricePerMonthPaise', 'pricePerMonth'],
+  ]);
+});
+
+bookingSchema.pre('validate', function syncBookingMoney() {
+  syncMoneyDocument(this, [
+    ['baseAmountPaise', 'baseAmount'],
+    ['commissionPaise', 'commission'],
+    ['gstPaise', 'gst'],
+    ['totalAmountPaise', 'totalAmount'],
+    ['hostEarningPaise', 'hostEarning'],
+    ['overstayAmountPaise', 'overstayAmount'],
+    ['overstayUnpaidPaise', 'overstayUnpaid'],
+    ['refundAmountPaise', 'refundAmount'],
+  ]);
+});
+
+paymentSchema.pre('validate', function syncPaymentMoney() {
+  syncMoneyDocument(this, [
+    ['amountPaise', 'amount'],
+    ['refundedAmountPaise', 'refundedAmount'],
+  ]);
+  if (this.amountPaise != null && this.expectedAmountPaise == null) this.expectedAmountPaise = this.amountPaise;
+});
+
+payoutSchema.pre('validate', function syncPayoutMoney() {
+  syncMoneyDocument(this, [['amountPaise', 'amount']]);
+});
+
+disputeSchema.pre('validate', function syncDisputeMoney() {
+  syncMoneyDocument(this, [['refundAmountPaise', 'refundAmount']]);
+});
+
+ledgerEntrySchema.pre('validate', function syncLedgerMoney() {
+  syncMoneyDocument(this, [
+    ['debitPaise', 'debit'],
+    ['creditPaise', 'credit'],
+  ]);
+});
 
 module.exports = {
   User: mongoose.model('User', userSchema),

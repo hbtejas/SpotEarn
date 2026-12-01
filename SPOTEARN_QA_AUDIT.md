@@ -1,15 +1,15 @@
 # SpotEarn QA Audit
 
-Date: 2026-11-29  
-Commit baseline: `main` at `32c0192` plus working QA changes.
+Date: 2026-12-01
+Commit baseline: `release/staging-hardening` from `main` at `7006d8d`.
 
 ## Architecture
 
-- **Frontend:** React 18, Vite 5, TypeScript, Tailwind 3, React Router 7, TanStack Query, Zustand, Framer Motion, Leaflet/OSM, Radix Select, PWA.
+- **Frontend:** React 18, Vite 8, TypeScript, Tailwind 3, React Router 7, TanStack Query, Zustand, Framer Motion, Leaflet/OSM, Radix Select, PWA 2.
 - **Backend:** Node.js 22+, Express 4 (CommonJS), Socket.io, Mongoose 8, JWT + rotating refresh sessions, Zod.
 - **Database:** MongoDB; Atlas in production, in-memory replica set locally.
 - **Payments:** YouPI-PG (backend-created sessions, signed webhooks, exact-once reconciliation). Wallet retained. Razorpay removed.
-- **Jobs:** node-cron/interval worker (`src/worker.js`); BullMQ installed but not wired.
+- **Jobs:** BullMQ repeat workers when Redis is configured, with safe cron fallback locally.
 - **Deployment:** Dockerfile, Render blueprint, Vercel SPA config, AWS Terraform scaffold, GitHub Actions CI/manual ECS deploy, k6 script.
 
 ## Existing features
@@ -22,44 +22,47 @@ React, Express, Mongoose, Socket.io, Zod, JWT, YouPI API/checkout, Atlas, Redis 
 
 ## Verified strengths
 
-- 24 backend tests pass, including YouPI observed/reconciled, bad signatures, amount mismatch, duplicate UTR, concurrent duplicate delivery, wallet credit exactly once, auth/RBAC, migration, socket.
+- 56 backend tests pass, including exact paise boundaries, idempotent money migration, concurrent confirmation, extension settlement, payout lifecycle/rollback, authorization/RBAC, admin OIDC fail-closed, infrastructure, YouPI observed/reconciled, migration, and socket.
+- Playwright Chromium/Firefox/WebKit/mobile Chrome: 8/8 pass.
+- Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
 - Production dependency audit: 0 vulnerabilities.
-- Full browser QA passes: booking/conflict/realtime/monthly/host-admin flows, hero, dropdown, UI journeys, axe 0 violations, responsive document overflow 0 at 320/360/390/768/1440.
-- Production build succeeds; PWA manifest/service worker generated.
-- Request IDs, sanitized 500 responses, global/payment rate limits, YouPI duplicate protections added.
+- Full browser QA passes: booking/conflict/realtime/monthly/host-admin flows, hero, scroll, dropdown, UI journeys, axe 0 violations, responsive document overflow 0 at 320/360/390/768/1440.
+- Scroll audit passes at 320/360/390/768/1440 in dev and production preview: headers stay sticky, anchors clear the header, horizontal drift and long tasks are 0, and offscreen/touch animations pause.
+- Financial writes use canonical integer paise and Mongo transactions; confirmation, checkout, cancellation, extension, no-show, overstay, payout, dispute refund, top-up, and YouPI fulfillment are covered by exactness/rollback/concurrency tests.
+- Organization/building scope, guard devices, socket rooms, dispute IDOR, admin OIDC, payout lifecycle, web push, BullMQ, structured logs, and health mode flags are implemented.
+- Production build succeeds on Vite 8; custom PWA service worker and push handler generated.
+- Request IDs, sanitized 500 responses, global/payment rate limits, and YouPI duplicate protections are present.
 
 ## Findings (open)
 
 | Area | Finding | Severity |
 |---|---|---|
-| Money | Business fields are still stored/calculated as rupee `Number` floats; integer-paise storage migration is incomplete. | Critical |
-| Ledger/wallet | Some wallet debit/refund/escrow/ledger sequences are not all in one Mongo transaction. | High |
-| Admin | Separate Cognito/admin SSO app not implemented; admin remains in consumer app. | High (deferred) |
-| Queues | Cron worker, not BullMQ/outbox; multi-instance duplicate-job risk. | High (deferred) |
+| Deployment | Integer-paise migration is tested and idempotent, but has not been run against production Atlas. | High (release operation) |
+| Admin | OIDC/Cognito login boundary is implemented; live IdP/MFA/group/session verification is pending. | High (external) |
+| Queues | BullMQ workers are implemented; live Redis multi-worker drill is pending. | High (external) |
 | YouPI | Only mock/sandbox tests; no real self-hosted checkout/webhook validation; checkout UI disabled locally. | High (external config) |
-| Payouts | No automated host payout rail; wallet/manual payouts only. | High (deferred) |
-| Notifications | No FCM/web push; in-app/SMS adapters only. | Medium (deferred) |
-| Scope/RBAC | Organization/building membership exists but is not fully enforced on every host/guard action. | Medium |
-| Browser coverage | Automated tests use Chrome only; Firefox/WebKit not executed. | Medium |
-| Performance | Bundle sizes recorded; no Lighthouse/k6 execution against staging, no p95 API measurement. | Medium |
-| Logging | Request IDs added; no centralized structured logger/Sentry/OTel integration. | Medium |
+| Payouts | Manual provider and lifecycle are implemented; no automated bank/PSP rail or KYC. | High (external) |
+| Push | Web push code and opt-in are implemented; VAPID deployment and real-device delivery are pending. | Medium (external) |
+| Performance | Local Lighthouse is 88 performance; k6 target-load/p95 staging evidence is still absent. | Medium (external) |
+| Observability | Structured logs, health metrics, and optional Sentry exist; dashboards/alert routing/DSN are pending. | Medium (external) |
 | Uploads | Cloudinary signing exists; production CSP/iframe verification and base64 fallback policy need final review. | Medium |
-| Dev deps | Dev-only Vite/Workbox advisories remain; production audit is 0. | Low |
+| Dev deps | Dev-only glob/minimatch transitive advisories remain; production audit is 0. | Low |
+| Operations | Cloud deploy, backup/DR drill, real SMS/DLT, and Cloudinary evidence are pending. | High (external) |
 
 ## Security review
 
 Implemented: OTP hashing/attempt limits, blocked accounts, refresh rotation/reuse detection, RBAC, participant checks, Zod validation, raw-body HMAC webhook verification, timestamp tolerance, webhook/UTR idempotency, payment rate limits, helmet, CORS allowlist, sanitized 500s, request IDs, no client-trusted payment success.
 
-Gaps: integer money, full financial transactionality, membership scope enforcement, CSP for YouPI iframe/Cloudinary, browser security testing, deployment secrets/rotation verification, real provider testing.
+Gaps: CSP for YouPI iframe/Cloudinary, browser security testing, deployment secrets/rotation verification, live provider testing, monitoring, backup/restore evidence, and real IdP/Redis/push drills.
 
 ## Performance observations
 
-Current production chunks: main ~287.6 kB, React vendor ~221.4 kB, map ~154.4 kB, motion ~114.5 kB, Earnings/Recharts ~399.5 kB, QR scanner ~374.9 kB; PWA precache ~1.78 MB. Lazy routes already used; no measured Lighthouse or load-test evidence in this pass.
+Current production chunks (Vite 8/Rolldown): main/app ~102 kB, UI shared ~171 kB, React vendor ~112 kB, map ~292 kB, motion ~115 kB, Earnings/Recharts ~366 kB, QR scanner ~368 kB; PWA precache ~1.97 MB. Local Lighthouse production preview: Performance 88, Accessibility 100, Best Practices 96, SEO 92. Hero scroll timing is ~16.67 ms average, ~16.8 ms p95, 0 frames over 50 ms, 0 long tasks at all five audited widths. No staging k6 p95 evidence yet.
 
 ## Technical debt
 
-Duplicate money/legacy rupee fields, `Payment.status` vs `lifecycleStatus` duality, cron worker vs installed BullMQ, optional Redis fallbacks, admin in consumer bundle, excessive multi-script QA runners, test-only mock branches.
+Dual rupee/paise compatibility fields, `Payment.status` vs `lifecycleStatus`, optional Redis fallbacks, admin still bundled in the consumer SPA (OIDC enforced), multi-script QA runners, test-only mock branches, and dev-only glob/minimatch advisories.
 
 ## Production risks
 
-Not release-ready until integer-paise migration, financial transactionality, real YouPI staging validation, admin SSO, backup/restore evidence, monitoring, cross-browser/performance evidence, and provider/regulatory review are complete. YouPI itself is experimental and observer-based.
+Staging-ready, not real-money production-ready until the Atlas paise migration, live YouPI staging, real OIDC IdP, Redis/BullMQ drill, payout provider, VAPID delivery, backup/restore, staging k6, monitoring alerts, cloud deployment, SMS/Cloudinary, and provider/regulatory review are complete. YouPI itself is experimental and observer-based.

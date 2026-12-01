@@ -23,6 +23,8 @@ export const options = {
   thresholds: {
     http_req_failed: ['rate<0.001'],
     http_req_duration: ['p(95)<500'],
+    'http_req_duration{endpoint:nearby}': ['p(95)<300'],
+    'http_req_duration{endpoint:hold}': ['p(95)<800'],
     checks: ['rate>0.99'],
   },
 };

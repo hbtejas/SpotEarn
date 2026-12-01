@@ -5,6 +5,7 @@ const { z } = require('zod');
 const { User, Otp, RefreshSession } = require('../models');
 const config = require('../config');
 const { maskPhone, randomDigits } = require('../utils');
+const { fromPaise, valuePaise } = require('../money');
 const { permissionsFor } = require('../permissions');
 const { sendOtpViaProvider } = require('../services/otp.service');
 
@@ -113,7 +114,7 @@ function publicUser(u) {
   return {
     _id: u._id, name: u.name, phone: u.phone, email: u.email, role: u.role,
     vehicleNumber: u.vehicleNumber, vehicleType: u.vehicleType,
-    walletBalance: u.walletBalance, rating: u.rating, reviewCount: u.reviewCount,
+    walletBalance: fromPaise(valuePaise(u, 'walletBalance')), rating: u.rating, reviewCount: u.reviewCount,
     isVerified: u.isVerified, badges: u.badges || [], blocked: u.blocked,
     permissions: permissionsFor(u),
     createdAt: u.createdAt,

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useRef, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { motion, useInView } from 'framer-motion';
 import { ArrowRight, BadgeCheck, Building2, CalendarDays, Car, Clock, MapPin, Search, ShieldCheck, Sparkles, Star, Wallet } from 'lucide-react';
 import { api } from '../lib/api';
 import { useI18n } from '../lib/i18n';
@@ -39,6 +39,15 @@ export default function LandingPage() {
   });
   const spots = data?.spots || [];
   const featureSpot = spots[0];
+  const marqueeRef = useRef<HTMLDivElement>(null);
+  const marqueeInView = useInView(marqueeRef, { amount: 0.1 });
+  const liveMapRef = useRef<HTMLElement>(null);
+  const liveMapInView = useInView(liveMapRef, { amount: 0.1 });
+
+  const scrollToSection = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
+    event.preventDefault();
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
   const rating = useMemo(() => {
     if (!spots.length) return 4.8;
     const rated = spots.filter((spot: any) => spot.rating > 0);
@@ -80,13 +89,13 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-xl">
+        <header className="sticky top-0 z-40 border-b border-line bg-canvas">
           <div className="mx-auto flex h-[72px] max-w-[1280px] items-center justify-between gap-4 px-5 md:px-10">
             <Logo />
             <nav className="hidden items-center gap-1 lg:flex" aria-label="Landing navigation">
-              <a href="#how-it-works" className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">How it works</a>
-              <a href="#calculator" className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">Earnings</a>
-              <a href="#live-map" className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">Explore</a>
+              <a href="#how-it-works" onClick={(e) => scrollToSection(e, 'how-it-works')} className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">How it works</a>
+              <a href="#calculator" onClick={(e) => scrollToSection(e, 'calculator')} className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">Earnings</a>
+              <a href="#live-map" onClick={(e) => scrollToSection(e, 'live-map')} className="rounded-lg px-3 py-2 font-display text-[13px] font-bold text-ink-2 hover:text-black">Explore</a>
             </nav>
             <div className="flex items-center gap-2">
               {token ? (
@@ -183,24 +192,24 @@ export default function LandingPage() {
           <section className="border-y border-line bg-surface">
             <div className="mx-auto grid max-w-[1280px] grid-cols-2 divide-x divide-line px-5 md:grid-cols-4 md:px-10">
               {[
-                ['10 hours', 'empty every weekday'],
-                ['₹3,000', 'monthly host potential'],
-                ['12%', 'platform fee, no surprises'],
-                ['₹0', 'cost to list your spot'],
-              ].map(([value, label]) => (
-                <div key={label} className="px-4 py-6 first:pl-0 last:pr-0 md:py-8">
-                  <p className="font-display text-[32px] font-bold leading-none tracking-[-0.04em]">{value}</p>
-                  <p className="mt-2 text-[11px] text-ink-2">{label}</p>
+                { value: spots.length ? String(spots.length) : '—', label: 'live spots near Bengaluru' },
+                { value: spots.length ? rating.toFixed(1) : '—', label: 'average spot rating' },
+                { value: '12%', label: 'platform fee, paid by drivers' },
+                { value: INR(0), label: 'to list your spot' },
+              ].map((stat) => (
+                <div key={stat.label} className="px-4 py-6 first:pl-0 last:pr-0 md:py-8">
+                  <p className="font-display text-[32px] font-bold leading-none tracking-[-0.04em]">{stat.value}</p>
+                  <p className="mt-2 text-[11px] text-ink-2">{stat.label}</p>
                 </div>
               ))}
             </div>
           </section>
 
-          <section className="overflow-hidden border-b border-line bg-black py-3">
+          <section ref={marqueeRef} data-testid="landing-marquee" className={`overflow-hidden border-b border-black bg-black py-3 ${marqueeInView ? '' : 'pause-animations'}`}>
             <div className="flex w-max animate-marquee gap-10 whitespace-nowrap">
               {[0, 1].map((group) => (
                 <div key={group} className="flex gap-10">
-                  {['Empty by day. Earning by default.', 'Verified drivers. Escrowed payments.', '120 office spots in Bellandur.', 'Listed in one tap. Live in seconds.', 'Your parking should pay for itself.'].map((item) => (
+                  {['Your parking should pay for itself.', 'Listed by verified hosts.', 'Booked by verified drivers.', 'Payment held until checkout.', 'QR or OTP entry at the gate.'].map((item) => (
                     <span key={item} className="inline-flex items-center gap-3 font-display text-[11px] font-bold text-on-dark">
                       <span className="h-1 w-1 rounded-2xl bg-accent" /> {item}
                     </span>
@@ -253,33 +262,65 @@ export default function LandingPage() {
 
           <section id="how-it-works" className="scroll-mt-24 border-y border-line bg-surface">
             <div className="mx-auto max-w-[1280px] px-5 py-10 md:px-10 md:py-[120px]">
-              <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-                <div>
-                  <p className="eyebrow text-accent">How it works</p>
-                  <h2 className="section-title mt-3 max-w-2xl">Three steps from empty to earning.</h2>
-                </div>
-                <Link to={token ? '/app/list' : '/auth'} state={{ role: 'host' }} className="font-display text-[13px] font-bold underline decoration-accent decoration-2 underline-offset-4">Become a host</Link>
+              <div className="max-w-2xl">
+                <p className="eyebrow text-accent">How it works</p>
+                <h2 className="section-title mt-3">Two sides, one verified spot.</h2>
+                <p className="mt-4 text-[15px] leading-6 text-ink-2">Drivers look for a place to park. Hosts put empty space to work. Both meet at the same live listing.</p>
               </div>
               <div className="mt-10 grid gap-8 md:mt-14 lg:grid-cols-[0.72fr_1.28fr] lg:items-center">
                 <div className="hidden rounded-card border border-line bg-surface p-6 lg:block">
                   <ParkingSlot3D />
                   <p className="mt-4 text-center font-display text-[13px] font-bold">Your slot, live in one tap.</p>
                 </div>
-                <div className="border-t border-black">
+                <div className="grid min-w-0 gap-6 border-t border-black pt-2 sm:grid-cols-2 sm:gap-8">
                   {[
-                    { number: '01', icon: Sparkles, title: t('step1'), body: t('step1b') },
-                    { number: '02', icon: MapPin, title: t('step2'), body: t('step2b') },
-                    { number: '03', icon: Wallet, title: t('step3'), body: t('step3b') },
-                  ].map((step) => (
-                    <motion.div key={step.number} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.35 }} className="flex gap-4 border-b border-line py-6 md:gap-8 md:py-8">
-                      <div className="flex w-10 shrink-0 flex-col items-center gap-2">
-                        <span className="font-display text-[11px] font-bold text-ink-2">{step.number}</span>
-                        <step.icon size={18} className="text-accent" aria-hidden="true" />
+                    {
+                      label: 'For drivers',
+                      title: 'Park in minutes',
+                      icon: MapPin,
+                      steps: [
+                        ['01', 'Search your area', 'Pick a locality, time and vehicle.'],
+                        ['02', 'Book and pay', 'The price, fee and GST are shown up front.'],
+                        ['03', 'Enter with ease', 'Use a QR pass or the four-digit gate OTP.'],
+                      ],
+                      cta: 'Find parking',
+                      to: token ? '/app/search' : '/auth',
+                      state: { role: 'driver' },
+                    },
+                    {
+                      label: 'For hosts',
+                      title: 'Earn from empty hours',
+                      icon: Sparkles,
+                      steps: [
+                        ['01', 'List your spot', 'Add your slot, price and the hours you are away.'],
+                        ['02', 'Go live instantly', 'Nearby drivers see it on the map once it is approved.'],
+                        ['03', 'Get paid after checkout', 'Your base price stays yours; the fee is on top.'],
+                      ],
+                      cta: 'List your spot',
+                      to: token ? '/app/list' : '/auth',
+                      state: { role: 'host' },
+                    },
+                  ].map((path) => (
+                    <motion.div key={path.label} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.35 }} className="min-w-0 pt-4">
+                      <p className="eyebrow text-accent">{path.label}</p>
+                      <div className="mt-2 flex items-center gap-2">
+                        <path.icon size={18} className="shrink-0 text-accent" aria-hidden="true" />
+                        <h3 className="font-display text-xl font-bold tracking-[-0.02em]">{path.title}</h3>
                       </div>
-                      <div>
-                        <h3 className="font-display text-xl font-bold tracking-[-0.02em]">{step.title}</h3>
-                        <p className="mt-2 max-w-xl text-[15px] leading-6 text-ink-2">{step.body}</p>
-                      </div>
+                      <ol className="mt-3 divide-y divide-line border-y border-line">
+                        {path.steps.map(([number, stepTitle, stepBody]) => (
+                          <li key={number} className="flex gap-3 py-3">
+                            <span className="font-display text-[11px] font-bold text-ink-2">{number}</span>
+                            <span className="min-w-0">
+                              <span className="block font-display text-[13px] font-bold">{stepTitle}</span>
+                              <span className="mt-0.5 block text-[12px] leading-5 text-ink-2">{stepBody}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <Link to={path.to} state={path.state} className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 font-display text-[13px] font-bold underline decoration-accent decoration-2 underline-offset-4">
+                        {path.cta} <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
                     </motion.div>
                   ))}
                 </div>
@@ -287,20 +328,49 @@ export default function LandingPage() {
             </div>
           </section>
 
-          <section id="live-map" className="mx-auto max-w-[1280px] scroll-mt-24 px-5 py-10 md:px-10 md:py-[120px]">
+          <section ref={liveMapRef} id="live-map" className={`mx-auto max-w-[1280px] scroll-mt-24 px-5 py-10 md:px-10 md:py-[120px] ${liveMapInView ? '' : 'pause-animations'}`}>
             <div className="grid gap-8 lg:grid-cols-[1fr_1.5fr] lg:items-end">
-              <div>
+              <div className="min-w-0">
                 <p className="eyebrow flex items-center gap-2 text-accent"><span className="h-1.5 w-1.5 animate-pulse rounded-2xl bg-accent" /> Live in Bengaluru</p>
-                <h2 className="section-title mt-3">{spots.length || 12} verified spots, right now.</h2>
-                <p className="mt-4 max-w-md text-[17px] leading-7 text-ink-2">Every pin is a real, approved slot. The moment one is booked, it leaves the map for everyone.</p>
-                <div className="mt-6 flex flex-wrap gap-2">
-                  <span className="chip border-accent bg-tint text-black">Covered and open</span>
-                  <span className="chip">CCTV verified</span>
-                  <span className="chip">EV ready</span>
-                  <span className="chip">Monthly passes</span>
-                </div>
-                <Link to="/app/search" className="mt-6 inline-flex min-h-[44px] items-center gap-1.5 font-display text-[13px] font-bold underline decoration-accent decoration-2 underline-offset-4">
-                  Browse all spots <ArrowRight size={15} aria-hidden="true" />
+                <h2 className="section-title mt-3">Real spots, available right now.</h2>
+                <p className="mt-4 max-w-md text-[17px] leading-7 text-ink-2">
+                  {spots.length
+                    ? `${spots.length} verified ${spots.length === 1 ? 'spot is' : 'spots are'} live near you. When one is booked, it leaves the map for everyone.`
+                    : 'Every pin is an approved slot. Live availability changes as drivers book and hosts pause their space.'}
+                </p>
+                {featureSpot && (
+                  <Link
+                    to={`/app/spot/${featureSpot._id}`}
+                    aria-label={`View featured spot ${featureSpot.title}`}
+                    className="mt-6 block rounded-card border border-line bg-surface p-4 transition-colors hover:border-black"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="eyebrow text-accent">Featured spot</p>
+                      <span className={`chip py-0.5 ${featureSpot.availableNow === false ? '' : 'border-accent bg-tint text-black'}`}>
+                        {featureSpot.availableNow === false ? 'Busy now' : 'Available now'}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 line-clamp-1 font-display text-lg font-bold tracking-[-0.02em]">{featureSpot.title}</h3>
+                    <p className="mt-1 text-[13px] text-ink-2">
+                      {featureSpot.locality || featureSpot.city}
+                      {featureSpot.distanceKm != null && ` · ${featureSpot.distanceKm.toFixed(1)} km away`}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-ink-2">
+                      <span className="inline-flex items-center gap-1"><Star size={13} className="fill-accent text-accent" aria-hidden="true" /> {Number(featureSpot.rating || rating).toFixed(1)} rating</span>
+                      <span className="inline-flex items-center gap-1"><BadgeCheck size={13} className="text-accent" aria-hidden="true" /> {featureSpot.host?.name || 'Verified host'}</span>
+                      <span className="font-display text-[15px] font-bold text-black">{INR(featureSpot.pricePerHour)} <span className="font-body text-[10px] font-normal text-ink-2">per hour</span></span>
+                    </div>
+                    {(featureSpot.amenities?.covered || featureSpot.amenities?.cctv || featureSpot.amenities?.evCharging) && (
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {featureSpot.amenities?.covered && <span className="chip py-0.5">Covered</span>}
+                        {featureSpot.amenities?.cctv && <span className="chip py-0.5">CCTV</span>}
+                        {featureSpot.amenities?.evCharging && <span className="chip py-0.5">EV ready</span>}
+                      </div>
+                    )}
+                  </Link>
+                )}
+                <Link to="/app/search" className="mt-6 block sm:inline-block">
+                  <Button className="w-full sm:w-auto">Explore all spots <ArrowRight size={17} aria-hidden="true" /></Button>
                 </Link>
               </div>
               <div className="rounded-card border border-line bg-surface p-2 md:p-3">
@@ -312,24 +382,24 @@ export default function LandingPage() {
           <section className="cred-invert">
             <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-10 md:px-10 md:py-[120px] lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
               <div>
-                <p className="eyebrow text-accent">After hours</p>
+                <p className="eyebrow text-accent">For hosts and buildings</p>
                 <h2 className="mt-4 max-w-2xl font-display text-[40px] font-bold leading-[1.02] tracking-[-0.04em] text-on-dark md:text-[70px]">
                   Buildings sleep. <span className="font-editorial font-normal">Parking needn't.</span>
                 </h2>
-                <p className="mt-5 max-w-xl text-[17px] leading-7 text-on-dark/70">Turn unused office parking into resident passes after 8 pm. Bulk-list 100+ spots with night mode, automatic schedules and a single monthly price.</p>
+                <p className="mt-5 max-w-xl text-[17px] leading-7 text-on-dark/70">List a single spot or a whole building. Set your hours and your price, keep the base fare, and get paid after every checkout.</p>
                 <div className="mt-7 flex flex-wrap gap-2">
-                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">120 shared spots</span>
-                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">8 pm – 8 am</span>
-                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">₹999 / month</span>
+                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">Individual spots</span>
+                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">Bulk building listings</span>
+                  <span className="rounded-2xl border border-on-dark/25 px-3 py-1.5 font-display text-[11px] font-bold text-on-dark">Night mode</span>
                 </div>
               </div>
               <div className="rounded-card border border-on-dark/20 bg-on-dark p-6 text-black md:p-8">
-                <div className="flex items-center justify-between"><p className="eyebrow text-ink-2">Office mode</p><Building2 size={20} className="text-accent" aria-hidden="true" /></div>
+                <div className="flex items-center justify-between"><p className="eyebrow text-ink-2">Bulk mode</p><Building2 size={20} className="text-accent" aria-hidden="true" /></div>
                 <p className="mt-5 font-display text-3xl font-bold tracking-[-0.03em]">Built for buildings with 100+ spots.</p>
                 <ul className="mt-5 space-y-3 text-[13px] text-ink-2">
-                  <li className="flex items-center gap-2"><BadgeCheck size={14} className="text-accent" /> Auto-list at 8 pm, pause at 8 am</li>
-                  <li className="flex items-center gap-2"><CalendarDays size={14} className="text-accent" /> Resident monthly passes</li>
-                  <li className="flex items-center gap-2"><ShieldCheck size={14} className="text-accent" /> Guard QR/OTP verification</li>
+                  <li className="flex items-center gap-2"><BadgeCheck size={14} className="shrink-0 text-accent" aria-hidden="true" /> Auto-list in the evening, pause in the morning</li>
+                  <li className="flex items-center gap-2"><CalendarDays size={14} className="shrink-0 text-accent" aria-hidden="true" /> Resident monthly passes</li>
+                  <li className="flex items-center gap-2"><ShieldCheck size={14} className="shrink-0 text-accent" aria-hidden="true" /> Guard QR and OTP checks</li>
                 </ul>
                 <Link to={token ? '/app/host/bulk' : '/auth'} state={{ role: 'host' }} className="btn btn-primary mt-6 w-full">List a building <ArrowRight size={16} aria-hidden="true" /></Link>
               </div>
@@ -337,11 +407,24 @@ export default function LandingPage() {
           </section>
 
           <section className="mx-auto max-w-[1280px] px-5 py-10 md:px-10 md:py-[120px]">
-            <div className="grid gap-8 md:grid-cols-3">
+            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+              <div className="max-w-2xl">
+                <p className="eyebrow text-accent">Trust built in</p>
+                <h2 className="section-title mt-3">Safe at every step.</h2>
+                <p className="mt-4 text-[15px] leading-6 text-ink-2">From payment to the gate, every booking runs on rules you can see.</p>
+              </div>
+              {spots.length > 0 && (
+                <p className="flex items-center gap-2 font-display text-[13px] font-bold">
+                  <Star size={16} className="fill-accent text-accent" aria-hidden="true" />
+                  {rating.toFixed(1)} average spot rating
+                </p>
+              )}
+            </div>
+            <div className="mt-10 grid gap-8 md:grid-cols-3">
               {[
-                { icon: ShieldCheck, title: 'Escrow, not promises', body: 'Hosts are paid after checkout. Drivers know the money is held safely until the stay is complete.' },
-                { icon: Clock, title: 'A pass that works offline', body: 'QR entry with a 4-digit OTP fallback. Guards can verify even when the gate has no internet.' },
-                { icon: Car, title: 'Real availability, live', body: 'A booked slot disappears for everyone immediately. No double bookings, no wasted trips.' },
+                { icon: ShieldCheck, title: 'Money held until checkout', body: 'Drivers pay into escrow. Hosts are paid only after the booking is checked out.' },
+                { icon: Clock, title: 'Entry that works offline', body: 'Show a QR pass or share a four-digit gate OTP. Guards can verify even without internet at the gate.' },
+                { icon: Car, title: 'One slot, one booking', body: 'When a spot is booked or a host pauses it, it leaves the map for everyone right away.' },
               ].map((item) => (
                 <div key={item.title} className="border-t border-black pt-5">
                   <item.icon size={20} className="text-accent" aria-hidden="true" />
@@ -354,16 +437,40 @@ export default function LandingPage() {
         </main>
 
         <footer className="border-t border-line bg-surface">
-          <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-5 py-10 md:flex-row md:items-center md:justify-between md:px-10">
-            <div>
-              <Logo />
-              <p className="mt-3 max-w-sm text-[13px] text-ink-2">Your empty parking should earn for you. Built for Bengaluru and Mumbai.</p>
+          <div className="mx-auto max-w-[1280px] px-5 py-10 md:px-10">
+            <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+              <div>
+                <Logo />
+                <p className="mt-3 max-w-xs text-[13px] text-ink-2">Your empty parking should earn for you. Built for Bengaluru and Mumbai.</p>
+              </div>
+              <div>
+                <p className="label">Explore</p>
+                <ul className="mt-3 space-y-2 text-[12px] font-bold">
+                  <li><Link to="/app/search" className="hover:underline">Find parking</Link></li>
+                  <li><a href="#how-it-works" onClick={(e) => scrollToSection(e, 'how-it-works')} className="hover:underline">How it works</a></li>
+                  <li><a href="#live-map" onClick={(e) => scrollToSection(e, 'live-map')} className="hover:underline">Live map</a></li>
+                </ul>
+              </div>
+              <div>
+                <p className="label">For hosts</p>
+                <ul className="mt-3 space-y-2 text-[12px] font-bold">
+                  <li><Link to={token ? '/app/list' : '/auth'} state={{ role: 'host' }} className="hover:underline">List your spot</Link></li>
+                  <li><a href="#calculator" onClick={(e) => scrollToSection(e, 'calculator')} className="hover:underline">Earnings calculator</a></li>
+                  <li><Link to={token ? '/app/host/bulk' : '/auth'} state={{ role: 'host' }} className="hover:underline">Bulk mode</Link></li>
+                </ul>
+              </div>
+              <div>
+                <p className="label">Account</p>
+                <ul className="mt-3 space-y-2 text-[12px] font-bold">
+                  <li><Link to={token ? '/app/search' : '/auth'} className="hover:underline">{token ? 'Open app' : t('login')}</Link></li>
+                  <li><Link to="/guard" className="hover:underline">Guard console</Link></li>
+                  <li><Link to="/admin" className="hover:underline">Admin</Link></li>
+                </ul>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] font-bold">
-              <Link to="/guard" className="hover:underline">Guard console</Link>
-              <Link to="/admin" className="hover:underline">Admin</Link>
-              <Link to="/auth" className="hover:underline">Login</Link>
-              <span className="text-ink-2">© {new Date().getFullYear()} SpotEarn</span>
+            <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-[12px] text-ink-2">
+              <span>© {new Date().getFullYear()} SpotEarn</span>
+              <span>Bengaluru · Mumbai</span>
             </div>
           </div>
         </footer>

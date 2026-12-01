@@ -8,12 +8,14 @@
     "start": "node src/index.js",
     "build": "node -c src/index.js",
     "typecheck": "node -c src/index.js && node -c src/routes/auth.js",
-    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/api.test.js tests/socket.test.js tests/migration.test.js tests/youpi.test.js",
+    "test": "node --test --test-concurrency=1 tests/pricing.test.js tests/money.test.js tests/infrastructure.test.js tests/api.test.js tests/money-integrity.test.js tests/payouts.test.js tests/authz.test.js tests/admin-auth.test.js tests/socket.test.js tests/migration.test.js tests/youpi.test.js",
     "seed": "node src/seed.js",
     "migrate:normalize": "node src/migrations/normalize.js",
+    "migrate:money": "node src/migrations/money-paise.js",
     "worker": "node src/worker.js"
   },
   "dependencies": {
+    "@sentry/node": "^11.21.0",
     "@socket.io/redis-adapter": "^8.3.0",
     "@socket.io/redis-emitter": "^5.1.0",
     "bullmq": "^6.7.10",
@@ -29,6 +31,7 @@
     "mongoose": "^8.8.4",
     "node-cron": "^4.6.0",
     "socket.io": "^4.8.1",
+    "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "engines": {

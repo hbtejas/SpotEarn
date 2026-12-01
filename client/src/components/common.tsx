@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useInView, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BadgeCheck, Camera, Car, MapPin, ShieldCheck, Star, Zap } from 'lucide-react';
 import type { Spot, BookingStatus } from '../lib/types';
@@ -70,8 +70,13 @@ export function PriceBreakdown({ base, compact }: { base: number; compact?: bool
 }
 
 export function EmptyWindowClock() {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.25 });
+  const reduceMotion = useReducedMotion();
+  const animate = Boolean(inView && !reduceMotion);
+
   return (
-    <div className="card relative overflow-hidden p-6">
+    <div ref={ref} className="card relative overflow-hidden p-6">
       <p className="eyebrow text-accent">09:00 → 19:00</p>
       <p className="mt-2 font-display text-xl font-bold tracking-[-0.02em]">10 hours empty every weekday</p>
       <div className="mt-6 flex items-end gap-1" aria-hidden="true">
@@ -85,9 +90,10 @@ export function EmptyWindowClock() {
       </div>
       <div className="mt-3 flex justify-between text-[11px] text-ink-2"><span>12 am</span><span>9 am</span><span>7 pm</span><span>11 pm</span></div>
       <motion.div
+        data-testid="empty-window-hand"
         className="absolute right-6 top-6 h-10 w-10 rounded-2xl border border-line"
-        animate={{ rotate: 360 }}
-        transition={{ repeat: Infinity, duration: 24, ease: 'linear' }}
+        animate={animate ? { rotate: 360 } : { rotate: 0 }}
+        transition={animate ? { repeat: Infinity, duration: 24, ease: 'linear' } : { duration: 0.2 }}
         aria-hidden="true"
       >
         <span className="absolute left-1/2 top-1/2 h-1 w-3.5 origin-left -translate-y-1/2 rounded bg-accent" />
@@ -97,14 +103,18 @@ export function EmptyWindowClock() {
 }
 
 export function ParkingSlot3D() {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.25 });
+  const reduceMotion = useReducedMotion();
+  const animate = Boolean(inView && !reduceMotion);
+
   return (
-    <div className="group relative mx-auto h-56 w-56 [perspective:900px] sm:h-64 sm:w-64">
-      <motion.div
-        className="relative h-full w-full [transform-style:preserve-3d] transition-transform duration-700 group-hover:[transform:rotateX(52deg)_rotateZ(-20deg)]"
-        initial={{ rotateX: 46, rotateZ: -16 }}
-        animate={{ y: [0, -6, 0] }}
-        transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }}
-      >
+    <div
+      ref={ref}
+      data-testid="parking-slot-scene"
+      className={cn('group relative mx-auto h-56 w-56 animate-float [perspective:900px] sm:h-64 sm:w-64', !animate && 'pause-animations')}
+    >
+      <div className="relative h-full w-full [transform-style:preserve-3d] [transform:rotateX(46deg)_rotateZ(-16deg)] transition-transform duration-700 group-hover:[transform:rotateX(52deg)_rotateZ(-20deg)]">
         <div className="absolute inset-0 rounded-card border-2 border-black bg-tint" />
         <div className="absolute inset-4 rounded-2xl border border-dashed border-accent/50" />
         <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-line" />
@@ -114,7 +124,7 @@ export function ParkingSlot3D() {
         </div>
         <span className="absolute right-3 top-3 rounded-lg border border-black bg-surface px-2 py-1 font-display text-[10px] font-bold">P-24</span>
         <span className="absolute bottom-2 left-1/2 -translate-x-1/2 font-display text-3xl font-bold text-black/10">P</span>
-      </motion.div>
+      </div>
     </div>
   );
 }

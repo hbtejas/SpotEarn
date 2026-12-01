@@ -23,23 +23,32 @@ export default function AdminPage() {
   const [spotStatus, setSpotStatus] = useState('pending');
   const [refundAmount, setRefundAmount] = useState<Record<string, string>>({});
   const [adminNote, setAdminNote] = useState<Record<string, string>>({});
+  const [payoutUtr, setPayoutUtr] = useState<Record<string, string>>({});
 
-  const isAdmin = me?.role === 'admin';
+  const authConfigQ = useQuery({ queryKey: ['admin-auth-config'], queryFn: async () => (await api.get('/admin/auth/config')).data, retry: false });
+  const oidcMode = authConfigQ.data?.mode === 'oidc';
+  const adminSessionQ = useQuery({ queryKey: ['admin-auth-session'], queryFn: async () => (await api.get('/admin/auth/session')).data, enabled: oidcMode, retry: false });
+  const effectiveRole = me?.role || adminSessionQ.data?.user?.role || '';
+  const isAdmin = ['admin', 'support', 'finance'].includes(effectiveRole);
+  const canManagePayouts = ['admin', 'finance'].includes(effectiveRole);
   const statsQ = useQuery({ queryKey: ['admin-stats'], queryFn: async () => (await api.get('/admin/stats')).data, enabled: isAdmin, refetchInterval: 30000 });
   const spotsQ = useQuery({ queryKey: ['admin-spots', spotStatus, spotQuery], queryFn: async () => (await api.get('/admin/spots', { params: { status: spotStatus, ...(spotQuery ? { q: spotQuery } : {}) } })).data, enabled: isAdmin && tab === 'spots' });
   const disputesQ = useQuery({ queryKey: ['admin-disputes'], queryFn: async () => (await api.get('/admin/disputes')).data, enabled: isAdmin && tab === 'disputes' });
   const usersQ = useQuery({ queryKey: ['admin-users', userQuery], queryFn: async () => (await api.get('/admin/users', { params: userQuery ? { q: userQuery } : {} })).data, enabled: isAdmin && tab === 'users' });
   const liveQ = useQuery({ queryKey: ['admin-live'], queryFn: async () => (await api.get('/admin/bookings/live')).data, enabled: isAdmin && tab === 'overview', refetchInterval: 15000 });
+  const payoutsQ = useQuery({ queryKey: ['admin-payouts'], queryFn: async () => (await api.get('/admin/payouts')).data, enabled: canManagePayouts && tab === 'payouts' });
 
-  if (!me) return <Navigate to="/auth" replace />;
+  if (!me && !oidcMode) return <Navigate to="/auth" replace />;
   if (!isAdmin) {
     return (
       <div className="grid min-h-screen place-items-center p-6">
         <Card className="max-w-sm p-6 text-center">
           <ShieldAlert size={32} className="mx-auto text-accent" aria-hidden="true" />
           <p className="mt-3 font-display text-xl font-bold">Admin access required</p>
-          <p className="mt-2 text-[13px] text-ink-2">Log in with the demo admin 9000000000 / OTP 123456.</p>
-          <Link to="/auth"><Button className="mt-4">Go to login</Button></Link>
+          <p className="mt-2 text-[13px] text-ink-2">{oidcMode ? 'Sign in with your company admin account and MFA.' : 'Log in with the demo admin 9000000000 / OTP 123456.'}</p>
+          {oidcMode
+            ? <Button className="mt-4" onClick={() => { window.location.href = '/api/admin/auth/login'; }}>Sign in with SSO</Button>
+            : <Link to="/auth"><Button className="mt-4">Go to login</Button></Link>}
         </Card>
       </div>
     );
@@ -67,6 +76,14 @@ export default function AdminPage() {
       qc.invalidateQueries({ queryKey: ['admin-users'] });
     } catch (err) { toast.error(getErrorMessage(err)); }
   };
+  const transitionPayout = async (id: string, action: 'approve' | 'paid' | 'reject') => {
+    try {
+      const body = action === 'paid' ? { utr: payoutUtr[id] || '' } : action === 'reject' ? { reason: 'Rejected by admin' } : {};
+      await api.patch(`/admin/payouts/${id}/${action}`, body);
+      toast.success(`Payout ${action === 'paid' ? 'marked paid' : action === 'reject' ? 'rejected' : 'approved'}`);
+      qc.invalidateQueries({ queryKey: ['admin-payouts'] });
+    } catch (err) { toast.error(getErrorMessage(err)); }
+  };
 
   const s = statsQ.data;
   const liveSpots: Spot[] = (liveQ.data?.bookings || []).map((b: any) => b.spotId).filter((sp: any) => sp?.lat && sp?.lng);
@@ -89,6 +106,7 @@ export default function AdminPage() {
           tabs={[
             { id: 'overview', label: 'Overview' }, { id: 'spots', label: `Approvals${s ? ` (${s.pendingApprovals})` : ''}` },
             { id: 'disputes', label: `Disputes${s ? ` (${s.disputes})` : ''}` }, { id: 'users', label: 'Users' },
+            ...(canManagePayouts ? [{ id: 'payouts', label: 'Payouts' }] : []),
           ]}
           active={tab}
           onChange={setTab}
@@ -176,8 +194,38 @@ export default function AdminPage() {
           </div>
         )}
 
-        {tab === 'users' && (
+        {tab === 'payouts' && canManagePayouts && (
           <div className="space-y-3">
+            {payoutsQ.isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
+            {(payoutsQ.data?.payouts || []).length === 0 && !payoutsQ.isLoading && <Card className="p-6 text-center text-sm text-muted">No payout requests.</Card>}
+            {(payoutsQ.data?.payouts || []).map((p: any) => (
+              <Card key={p._id} className="p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-display font-bold">{p.hostId?.name || 'Host'} · {INR(p.amount)}</p>
+                    <p className="mt-1 text-[11px] text-ink-2">{p.upiId} · {p.provider || 'manual'} {p.utr ? `· UTR ${p.utr}` : ''}</p>
+                    {p.failureReason && <p className="mt-1 text-[11px] text-red-700">{p.failureReason}</p>}
+                  </div>
+                  <span className={`rounded-2xl border px-2.5 py-1 font-display text-[10px] font-bold ${['paid'].includes(p.status) ? 'border-accent bg-tint text-black' : ['rejected', 'failed'].includes(p.status) ? 'border-red-300 bg-red-50 text-red-800' : 'border-black bg-black text-on-dark'}`}>{p.status}</span>
+                </div>
+                {['requested', 'approved', 'processing'].includes(p.status) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {p.status === 'requested' && <Button size="sm" variant="secondary" className="border-accent bg-tint" onClick={() => transitionPayout(p._id, 'approve')}><CheckCircle2 size={14} aria-hidden="true" /> Approve</Button>}
+                    {['approved', 'processing'].includes(p.status) && (
+                      <>
+                        <Input aria-label="Payout UTR" placeholder="UTR" value={payoutUtr[p._id] || ''} onChange={(e) => setPayoutUtr((value) => ({ ...value, [p._id]: e.target.value }))} className="max-w-[180px]" />
+                        <Button size="sm" onClick={() => transitionPayout(p._id, 'paid')} disabled={!payoutUtr[p._id]}><CheckCircle2 size={14} aria-hidden="true" /> Mark paid</Button>
+                      </>
+                    )}
+                    <Button size="sm" variant="danger" onClick={() => transitionPayout(p._id, 'reject')}><XCircle size={14} aria-hidden="true" /> Reject</Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+
+        {tab === 'users' && (          <div className="space-y-3">
             <div className="relative">
               <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
               <Input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} placeholder="Search by name or phone…" className="pl-11" aria-label="Search users by name or phone" />

@@ -10,7 +10,8 @@ const paymentLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders
 const webhookLimiter = rateLimit({ windowMs: 60 * 1000, max: 600, standardHeaders: true, legacyHeaders: false });
 
 router.get('/capabilities', (req, res) => {
-  res.json({ youpi: { enabled: Boolean(config.youpi.enabled || config.youpi.mock), currency: 'INR', method: 'UPI' } });
+  const mode = config.youpi.mock ? 'mock' : config.youpi.enabled ? 'live' : 'disabled';
+  res.json({ youpi: { enabled: mode !== 'disabled', mode, mock: config.youpi.mock, currency: 'INR', method: 'UPI', webhookConfigured: Boolean(config.youpi.webhookSecret) } });
 });
 
 router.post('/youpi/orders', auth, paymentLimiter, async (req, res) => {

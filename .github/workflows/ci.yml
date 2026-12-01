@@ -35,8 +35,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Production dependency audit
+        run: npm audit --omit=dev
+
+      - name: Money migration dry-run
+        run: npm run migrate:money --workspace server -- --dry-run
+
       - name: Unit, API, and socket tests
         run: npm test
+
+      - name: Build server image
+        run: docker build -t spotearn-ci server
 
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v1
@@ -48,3 +57,9 @@ jobs:
 
       - name: Full browser QA
         run: npm run test:qa
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Cross-browser smoke
+        run: npm run test:cross-browser

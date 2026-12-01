@@ -8,39 +8,50 @@
 | BUG-002 | Medium | UI | Hero/search detail overflowed at 320px | min-width/grid/overflow fixes | Responsive audit 0 |
 | BUG-003 | Medium | UI | Native selects inconsistent/clipped | Accessible Radix dropdown | Dropdown + axe pass |
 | BUG-004 | High | Booking | Past start times accepted | Client/server future-time validation | Build + flow tests |
-| BUG-005 | High | YouPI | Duplicate UTR could surface as 500 | Pre-check UTR; 409 + idempotent handling | New test passes |
-| BUG-006 | High | YouPI | Concurrent duplicate webhook could race | Delivery lease + transaction/conditional claims | New concurrency test passes |
+| BUG-005 | High | YouPI | Duplicate UTR could surface as 500 | Pre-check UTR; 409 + idempotent handling | YouPI test passes |
+| BUG-006 | High | YouPI | Concurrent duplicate webhook could race | Delivery lease + transaction/conditional claims | Concurrency test passes |
 | BUG-007 | Medium | API | 500 messages/stack risk, no request ID | Sanitized 500s + `X-Request-Id` | Build/tests |
 | BUG-008 | Medium | Security | Payment/admin endpoints lacked limits | Payment/webhook + global API limits | Tests/QA |
 | BUG-009 | Medium | QA | Scripts used removed mock-UPI method | Updated to wallet | Full QA passes |
 | BUG-010 | High | Payment | Legacy mock wallet top-up could credit in production | Production 403 gate | Code review/build |
 | BUG-011 | Low | UI | Dead low-wallet modal in booking detail | Removed | Build |
+| BUG-012 | Medium | UI | Janky scrolling, sticky-header drift, anchors, drift, offscreen animations | `overflow-x: clip`, solid headers, explicit anchors, in-view gating, paused animations | Scroll audit 320–1440 passes |
+| BUG-013 | Critical | Money | Rupee floats canonical across money fields | Canonical paise, exact helpers, compatibility mirrors, seed/hooks, idempotent migration | 56 tests + migration evidence |
+| BUG-014 | High | Ledger | Partial wallet/payment/ledger sequences | Transactions, conditional claims, shared job services, exact ledger, fault hooks | Rollback/concurrency tests pass |
+| BUG-015 | High | RBAC | Cross-building access and dispute IDOR | Scope middleware, booking scope, guard binding, socket auth, scoped tests | 8 authz tests pass |
+| BUG-016 | High | Queues | Cron-only multi-instance operation | BullMQ workers, deterministic repeat jobs, cron fallback | Queue mode/unit tests pass; Redis integration pending |
+| BUG-017 | Medium | Push | No web-push path | Subscription model/API, VAPID gating, custom PWA SW, Profile opt-in | Capability-off tests + PWA build pass; live delivery pending |
+| BUG-018 | High | Admin auth | No OIDC/SSO boundary | PKCE login/callback, JWKS verification, MFA/group checks, cookie auth, OIDC UI | Fail-closed tests pass; live IdP validation pending |
+| BUG-019 | High | Payouts | No provider/state/refund workflow | Manual provider, lifecycle, UTR, idempotency, refunds, balanced ledger, admin UI | Payout lifecycle/rollback tests pass |
+| BUG-020 | Medium | Observability | No structured logs/metrics/error capture | JSON logs, request metrics, health flags, optional Sentry | Infrastructure tests pass; external alerting pending |
+| BUG-021 | Medium | Browser/deps | Chrome-only QA, no perf evidence, vulnerable Vite | Playwright 4-browser suite, Lighthouse, Vite 8/PWA 2 | 8 Playwright tests pass; Lighthouse 88/100/96/92 |
 
-## Open (not fixed; do not claim release-ready)
+## External verification pending (code complete, do not claim live)
 
-| ID | Severity | Area | Issue | Impact | Required action |
-|---|---|---|---|---|---|
-| OPN-001 | Critical | Money | Rupee floats still used for core business storage | Rounding risk; violates integer-money requirement | Expand–contract to integer paise, dual-write, backfill, verify |
-| OPN-002 | High | Ledger | Some wallet/escrow/ledger sequences not fully transactional | Partial financial inconsistency on failure | Transaction + idempotency refactor |
-| OPN-003 | High | Admin | No separate Cognito/SSO admin app | Admin in consumer bundle; weaker isolation | Separate admin app + OIDC/MFA |
-| OPN-004 | High | Queues | Cron worker only; BullMQ installed but unused | Duplicate jobs across instances | BullMQ + outbox/leases |
-| OPN-005 | High | YouPI | No live self-hosted gateway staging test | Real checkout/webhook unverified | Deploy YouPI HTTPS, run sandbox E2E |
-| OPN-006 | High | Payouts | No automated payout rail | Manual wallet payouts | Provider/payout integration |
-| OPN-007 | Medium | RBAC | Building/org membership not enforced everywhere | Cross-building scope risk | Middleware + IDOR tests |
-| OPN-008 | Medium | Notifications | No FCM/web push | Offline UX limited | FCM/VAPID adapter |
-| OPN-009 | Medium | Browser | Chrome-only automation | Firefox/Safari regressions unknown | Playwright cross-browser |
-| OPN-010 | Medium | Performance | No Lighthouse/k6/p95 evidence | Bottlenecks unknown | Staging measurements |
-| OPN-011 | Medium | Observability | No Sentry/OTel/dashboards | Slow incident detection | Add instrumentation/alerts |
-| OPN-012 | Low | Dev deps | Dev-only Vite/Workbox advisories | Build-time only | Plan Vite major upgrade |
+| ID | Severity | Area | Issue | Required action |
+|---|---|---|---|---|
+| OPN-003 | High | Admin | OIDC code is implemented but a real Cognito/OIDC IdP was not available | Configure IdP, verify MFA/group/cookie/logout in staging |
+| OPN-004 | High | Queues | BullMQ code exists; no live Redis worker integration test | Run Redis + separate worker and duplicate-job drill |
+| OPN-005 | High | YouPI | No live self-hosted gateway staging test | Deploy HTTPS YouPI, run low-value UPI E2E |
+| OPN-006 | High | Payouts | Manual provider only; no automated bank/PSP rail | Complete provider KYC/API/webhook/reconciliation |
+| OPN-008 | Medium | Push | VAPID keys and real device delivery not tested | Generate keys, HTTPS, install PWA, verify pushes |
+| OPN-010 | Medium | Performance | Local Lighthouse pass; k6 staging p95 absent | Run k6 against staging under approved load |
+| OPN-011 | Medium | Observability | Sentry/OTLP configured only optionally | Connect DSN/collector, dashboards, alert routing |
+| OPN-012 | Low | Dev deps | Dev-only glob/minimatch transitive advisories remain | Track Workbox/plugin upstream fix; production audit 0 |
+| OPN-013 | High | Deployment | Money migration not executed on production Atlas | Backup, dry-run, `--apply --confirm`, verify, retain report |
+| OPN-014 | High | Operations | Cloud deploy, backup/DR, SMS/Cloudinary evidence absent | Execute runbooks in `docs/runbooks/OPERATIONS.md` |
 
 ## Reproduction evidence
 
-- `npm test`: 24 pass, 0 fail.
-- `npm run build`: server syntax check + client production build pass.
-- `npm run test:qa`: all flow/hero/dropdown/UI/axe/responsive checks pass.
-- `npm audit --omit=dev`: 0 vulnerabilities.
-- 429 QA failures were caused by stale/overlapping test servers and were resolved by process cleanup + QA-only rate-limit override; not an application defect.
+- `npm test`: **56 pass, 0 fail**.
+- `npm run test:qa`: **FULL QA: PASS** (flows, hero, scroll, realtime, failure, monthly, host/admin, axe, responsive, release config).
+- `npx playwright test`: **8/8 pass** (Chromium, Firefox, WebKit, mobile Chrome).
+- Production Lighthouse: Performance 88, Accessibility 100, Best Practices 96, SEO 92.
+- `npm run build`: Vite 8 + PWA 2 production build passes.
+- `npm audit --omit=dev`: **0 vulnerabilities**.
+- Full `npm audit`: 4 moderate dev-only glob/minimatch transitive advisories.
+- Money migration dry-run and legacy/apply/verify tests pass.
 
 ## Status
 
-Release is **blocked** by OPN-001 and OPN-002; OPN-003/004/006/007 are required for the stated production scope or explicit risk acceptance.
+The app is **staging-ready** and locally fully usable. Real-money production remains blocked only by external execution and evidence: Atlas migration, live YouPI, Cognito validation, payout rail, Redis worker drill, VAPID delivery, staging load, observability alerts, backup/DR, cloud deployment, SMS, and Cloudinary.

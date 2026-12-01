@@ -5,12 +5,23 @@ const isProduction = nodeEnv === 'production';
 const defaultJwtSecret = 'dev_secret_change_me';
 const jwtSecret = process.env.JWT_SECRET || (isProduction ? '' : defaultJwtSecret);
 const clientOrigin = process.env.CLIENT_ORIGIN || (isProduction ? '' : 'http://localhost:5173');
+const otpProvider = process.env.OTP_PROVIDER || 'mock';
+const youpiMock = process.env.YOUPI_MOCK === 'true' || process.env.NODE_ENV === 'test';
+const adminAuthMode = process.env.ADMIN_AUTH_MODE || 'legacy';
+const queueMode = process.env.QUEUE_MODE || 'auto';
+const redisUrl = process.env.REDIS_URL || '';
+const allowMockOtp = process.env.ALLOW_MOCK_OTP === 'true';
+const allowMockPayments = process.env.ALLOW_MOCK_PAYMENTS === 'true';
+const allowLegacyAdminAuth = process.env.ALLOW_LEGACY_ADMIN_AUTH === 'true';
 
 if (isProduction) {
   const problems = [];
   if (!process.env.MONGODB_URI || !/^mongodb(\+srv)?:\/\//.test(process.env.MONGODB_URI)) problems.push('MONGODB_URI (valid mongodb:// or mongodb+srv:// URL)');
   if (!jwtSecret || jwtSecret.length < 32 || jwtSecret === defaultJwtSecret) problems.push('JWT_SECRET (32+ random characters, not the dev default)');
   if (!clientOrigin || !/^https?:\/\//.test(clientOrigin)) problems.push('CLIENT_ORIGIN (deployed http(s) URL)');
+  if (otpProvider === 'mock' && !allowMockOtp) problems.push('OTP_PROVIDER=msg91|twilio (or ALLOW_MOCK_OTP=true for a demo)');
+  if (youpiMock && !allowMockPayments) problems.push('YOUPI_MOCK=false (or ALLOW_MOCK_PAYMENTS=true for a demo)');
+  if (adminAuthMode !== 'oidc' && !allowLegacyAdminAuth) problems.push('ADMIN_AUTH_MODE=oidc (or ALLOW_LEGACY_ADMIN_AUTH=true for a demo)');
   if (problems.length) {
     throw new Error(`[config] invalid production configuration: ${problems.join(', ')}`);
   }
@@ -23,13 +34,32 @@ module.exports = {
   jwtSecret,
   accessTokenTtl: process.env.ACCESS_TOKEN_TTL || (isProduction ? '15m' : '7d'),
   refreshTokenTtlDays: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30),
-  redisUrl: process.env.REDIS_URL || '',
+  redisUrl,
+  queueMode,
+  useQueue: Boolean(redisUrl && queueMode !== 'cron'),
   clientOrigin,
   runJobs: process.env.RUN_JOBS !== 'false',
   authLimitMax: Number(process.env.AUTH_LIMIT_MAX || 30),
   demoViewers: process.env.DEMO_VIEWERS !== 'false',
   seedDemo: isProduction ? process.env.SEED_DEMO === 'true' : process.env.SEED_DEMO !== 'false',
-  otpProvider: process.env.OTP_PROVIDER || 'mock',
+  otpProvider,
+  allowMockOtp,
+  allowMockPayments,
+  allowLegacyAdminAuth,
+  adminAuth: {
+    mode: adminAuthMode,
+    issuer: process.env.OIDC_ISSUER || '',
+    audience: process.env.OIDC_AUDIENCE || '',
+    jwksUri: process.env.OIDC_JWKS_URI || '',
+    clientId: process.env.OIDC_CLIENT_ID || '',
+    clientSecret: process.env.OIDC_CLIENT_SECRET || '',
+    redirectUri: process.env.ADMIN_REDIRECT_URI || '',
+    sessionSecret: process.env.ADMIN_SESSION_SECRET || '',
+    groupsClaim: process.env.OIDC_GROUPS_CLAIM || 'cognito:groups',
+    requiredAmr: process.env.OIDC_REQUIRED_AMR || 'mfa',
+  },
+  payoutProvider: process.env.PAYOUT_PROVIDER || 'manual',
+  payoutMinPaise: Number(process.env.PAYOUT_MIN_PAISE || 10000),
   msg91AuthKey: process.env.MSG91_AUTH_KEY || '',
   msg91TemplateId: process.env.MSG91_TEMPLATE_ID || '',
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
@@ -38,6 +68,7 @@ module.exports = {
   webPush: {
     publicKey: process.env.WEB_PUSH_PUBLIC_KEY || '',
     privateKey: process.env.WEB_PUSH_PRIVATE_KEY || '',
+    subject: process.env.WEB_PUSH_SUBJECT || 'mailto:admin@spotearn.local',
   },
   sentryDsn: process.env.SENTRY_DSN || '',
   otelEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || '',
@@ -46,8 +77,11 @@ module.exports = {
   lateCheckinMinutes: 30,
   overstayUnitMinutes: 30,
   overstayUnitRupees: 50,
+  overstayUnitPaise: Number(process.env.OVERSTAY_UNIT_PAISE || 5000),
   platformCommissionRate: 0.12,
+  platformCommissionBps: Number(process.env.PLATFORM_COMMISSION_BPS || 1200),
   gstRate: 0.18,
+  gstBps: Number(process.env.GST_BPS || 1800),
   cancelFullRefundMinutes: 120,
   mockOtp: process.env.MOCK_OTP || '123456',
   cloudinary: {
@@ -58,7 +92,7 @@ module.exports = {
   },
   youpi: {
     enabled: process.env.YOUPI_ENABLED === 'true',
-    mock: process.env.YOUPI_MOCK === 'true' || process.env.NODE_ENV === 'test',
+    mock: youpiMock,
     apiUrl: process.env.YOUPI_API_URL || 'http://localhost:6100',
     checkoutUrl: process.env.YOUPI_CHECKOUT_URL || 'http://localhost:7000',
     merchantId: process.env.YOUPI_MERCHANT_ID || '',
@@ -68,5 +102,7 @@ module.exports = {
     timeoutMs: Number(process.env.YOUPI_TIMEOUT_MS || 15000),
     topupMin: Number(process.env.YOUPI_TOPUP_MIN || 10),
     topupMax: Number(process.env.YOUPI_TOPUP_MAX || 100000),
+    topupMinPaise: Number(process.env.YOUPI_TOPUP_MIN_PAISE || 1000),
+    topupMaxPaise: Number(process.env.YOUPI_TOPUP_MAX_PAISE || 10000000),
   },
 };
