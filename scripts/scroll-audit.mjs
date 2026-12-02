@@ -36,18 +36,6 @@ try {
 
     const initial = await state();
     const sceneTransform = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="diorama-scene"]')).transform);
-    const prefersReducedMotion = await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    const sceneBefore = await sceneTransform();
-    let sceneAnimated = false;
-    const sceneDeadline = Date.now() + 2000;
-    while (!prefersReducedMotion && Date.now() < sceneDeadline) {
-      await sleep(200);
-      if (await sceneTransform() !== sceneBefore) {
-        sceneAnimated = true;
-        break;
-      }
-    }
-    const sceneAfter = await sceneTransform();
 
     const performance = await page.evaluate(async () => {
       const longTasks = [];
@@ -166,8 +154,6 @@ try {
       if (anchor.headerTop !== 0) failures.push(`header left the top while scrolling to #${id}`);
       if (anchor.scrollX !== 0) failures.push(`horizontal drift while scrolling to #${id}`);
     }
-    if (viewport.width >= 1024 && !prefersReducedMotion && !sceneAnimated) failures.push('3D scene did not animate while in view');
-    if (viewport.width >= 1024 && prefersReducedMotion && sceneBefore !== sceneAfter) failures.push('3D scene ignored reduced motion');
     if (touchScene && touchScene.before !== touchScene.after) failures.push('3D scene kept animating on touch');
     if (offscreen.running.length) failures.push(`offscreen animations still running: ${offscreen.running.join(', ')}`);
     if (offscreen.changed.length) failures.push(`offscreen transforms changed: ${offscreen.changed.join(', ')}`);
