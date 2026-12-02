@@ -66,8 +66,8 @@ module.exports = {
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
   twilioFrom: process.env.TWILIO_FROM || '',
   webPush: {
-    publicKey: process.env.WEB_PUSH_PUBLIC_KEY || '',
-    privateKey: process.env.WEB_PUSH_PRIVATE_KEY || '',
+    publicKey: process.env.NODE_ENV === 'test' ? '' : (process.env.WEB_PUSH_PUBLIC_KEY || ''),
+    privateKey: process.env.NODE_ENV === 'test' ? '' : (process.env.WEB_PUSH_PRIVATE_KEY || ''),
     subject: process.env.WEB_PUSH_SUBJECT || 'mailto:admin@spotearn.local',
   },
   sentryDsn: process.env.SENTRY_DSN || '',

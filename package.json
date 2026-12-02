@@ -32,6 +32,17 @@
     "lighthouse": "^13.6.0",
     "puppeteer-core": "^25.19.0"
   },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.1"
+    },
+    "socket.io-client": {
+      "engine.io-client": {
+        "ws": "8.23.1"
+      }
+    },
+    "ws": "^8.23.1"
+  },
   "engines": {
     "node": ">=20"
   }
