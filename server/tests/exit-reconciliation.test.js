@@ -18,7 +18,7 @@ async function scopedGuardFixture() {
   const building = await Building.create({ organizationId: org._id, hostId: host._id, cityId: city._id, name: 'Exit Building', address: 'Exit address', location: { type: 'Point', coordinates: [77.62, 12.93] } });
   const driver = await makeUser({ walletBalance: 1000 });
   const spot = await makeSpot(host, { buildingId: building._id, organizationId: org._id });
-  const deviceKey = 'exit-device-key';
+  const deviceKey = `exit-device-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await GuardDevice.create({ buildingId: building._id, organizationId: org._id, name: 'Exit Gate', deviceKeyHash: hashDeviceKey(deviceKey), status: 'active' });
   return { org, city, host, building, driver, spot, deviceKey };
 }
