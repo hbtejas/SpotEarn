@@ -9,7 +9,13 @@ const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true, unique: true, index: true },
-    email: { type: String, lowercase: true, trim: true },
+    email: { type: String, lowercase: true, trim: true, unique: true, sparse: true, index: true },
+    emailVerifiedAt: Date,
+    passwordHash: String,
+    passwordChangedAt: Date,
+    passwordVersion: { type: Number, default: 0 },
+    failedPasswordAttempts: { type: Number, default: 0 },
+    lockedUntil: Date,
     googleId: { type: String },
     role: { type: String, enum: ['driver', 'host', 'admin', 'building_manager', 'org_admin', 'support', 'finance', 'guard'], default: 'driver' },
     permissions: { type: [String], default: [] },
@@ -296,6 +302,17 @@ const refreshSessionSchema = new mongoose.Schema({
 }, { timestamps: true });
 refreshSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+const authTokenSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  type: { type: String, enum: ['email_verify', 'password_reset'], required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true, index: true },
+  expiresAt: { type: Date, required: true },
+  usedAt: Date,
+  requestedIp: String,
+  userAgent: String,
+}, { timestamps: true });
+authTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
 const idempotencyKeySchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   scope: { type: String, required: true },
@@ -445,6 +462,7 @@ module.exports = {
   Building: mongoose.model('Building', buildingSchema),
   Membership: mongoose.model('Membership', membershipSchema),
   RefreshSession: mongoose.model('RefreshSession', refreshSessionSchema),
+  AuthToken: mongoose.model('AuthToken', authTokenSchema),
   IdempotencyKey: mongoose.model('IdempotencyKey', idempotencyKeySchema),
   OutboxEvent: mongoose.model('OutboxEvent', outboxEventSchema),
   LedgerEntry: mongoose.model('LedgerEntry', ledgerEntrySchema),

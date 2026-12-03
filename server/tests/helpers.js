@@ -14,7 +14,7 @@ delete process.env.MONGODB_URI;
 const jwt = require('jsonwebtoken');
 const { connect, close } = require('../src/db');
 const config = require('../src/config');
-const { User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery } = require('../src/models');
+const { User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, AuthToken, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery } = require('../src/models');
 
 let counter = 0;
 function phone() {
@@ -76,7 +76,7 @@ function futureRange(hours = 2, daysAhead = 1) {
 }
 
 async function reset() {
-  await Promise.all([User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery].map((model) => model.deleteMany({})));
+  await Promise.all([User, Spot, Booking, Payment, Review, Payout, Dispute, Message, Notification, Otp, RefreshSession, AuthToken, IdempotencyKey, OutboxEvent, LedgerEntry, AuditEvent, City, Locality, Building, Organization, Membership, GuardDevice, WebhookEvent, YoupiWebhookDelivery].map((model) => model.deleteMany({})));
 }
 
 async function setup() {

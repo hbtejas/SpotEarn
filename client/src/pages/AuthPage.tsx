@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Loader2, Phone, ShieldCheck, Upload, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Mail, Phone, ShieldCheck, Upload, UserRound } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../store/auth';
 import { useI18n } from '../lib/i18n';
 import { Button, Card, Input, Select } from '../components/ui';
 import { Logo } from '../components/layout';
+import EmailAuthPanel from '../components/EmailAuthPanel';
 import type { VehicleType } from '../lib/types';
 
 const VEHICLES: { value: VehicleType; label: string }[] = [
@@ -27,6 +28,10 @@ export default function AuthPage() {
   const [vehicleNumber, setVehicleNumber] = useState('');
   const [vehicleType, setVehicleType] = useState<VehicleType>('hatchback');
   const [role, setRole] = useState<'driver' | 'host'>((location.state as any)?.role || 'driver');
+  const [method, setMethod] = useState<'phone' | 'email'>(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('verify') || params.get('reset') ? 'email' : 'phone';
+  });
   const [rc, setRc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -126,10 +131,22 @@ export default function AuthPage() {
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
           <Card className="p-5 sm:p-6">
             <div className="flex items-center gap-2 text-[11px] font-bold text-ink-2"><UserRound size={14} aria-hidden="true" /> {t('authTitle')}</div>
-            <h2 className="mt-2 font-display text-[28px] font-bold tracking-[-0.03em]">{step === 'phone' ? 'Log in or sign up' : 'Verify your number'}</h2>
-            <p className="mt-2 text-[13px] leading-6 text-ink-2">{step === 'phone' ? 'Use your phone number. New accounts are created automatically.' : `We sent a demo OTP to ${phone}. Use 123456.`}</p>
+            <h2 className="mt-2 font-display text-[28px] font-bold tracking-[-0.03em]">{method === 'email' ? 'Continue with email' : step === 'phone' ? 'Log in or sign up' : 'Verify your number'}</h2>
+            <p className="mt-2 text-[13px] leading-6 text-ink-2">{method === 'email' ? 'Use email and password, or switch back to phone OTP any time.' : step === 'phone' ? 'Use your phone number. New accounts are created automatically.' : `We sent a demo OTP to ${phone}. Use 123456.`}</p>
 
-            {step === 'phone' ? (
+            {step === 'phone' && (
+              <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl border border-line bg-canvas p-1" role="tablist" aria-label="Login method">
+                <button type="button" role="tab" aria-selected={method === 'phone'} onClick={() => setMethod('phone')} className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg font-display text-[11px] font-bold ${method === 'phone' ? 'bg-surface shadow-sm' : 'text-ink-2'}`}><Phone size={14} aria-hidden="true" /> Phone OTP</button>
+                <button type="button" role="tab" aria-selected={method === 'email'} onClick={() => setMethod('email')} className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg font-display text-[11px] font-bold ${method === 'email' ? 'bg-surface shadow-sm' : 'text-ink-2'}`}><Mail size={14} aria-hidden="true" /> Email</button>
+              </div>
+            )}
+
+            {method === 'email' ? (
+              <div>
+                <EmailAuthPanel role={role} target={target} />
+                <button type="button" onClick={() => { setMethod('phone'); setStep('phone'); }} className="mt-3 w-full text-[11px] font-bold text-ink-2 hover:text-black">Use phone OTP instead</button>
+              </div>
+            ) : step === 'phone' ? (
               <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); sendOtp(); }}>
                 <div>
                   <label className="label" htmlFor="auth-phone">{t('phone')}</label>

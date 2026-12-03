@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const { auth } = require('./auth');
-const { Booking, Message } = require('../models');
+const { Booking, Message, Payment } = require('../models');
+const { fromPaise, valuePaise } = require('../money');
 const { createHold, confirmBooking, checkin, checkout, cancelBooking, extendBooking, hostEarlyReturn, addReview } = require('../services/booking.service');
 const { emitBooking } = require('../realtime');
 const { idempotency } = require('../middleware/idempotency');
@@ -47,6 +48,43 @@ router.post('/confirm', auth, idempotency('booking:confirm'), async (req, res) =
 router.get('/my', auth, async (req, res) => {
   const bookings = await Booking.find({ driverId: req.user.userId }).sort({ startTime: -1 }).populate('spotId').populate('hostId', 'name rating').populate('driverId', 'name phone');
   res.json({ bookings });
+});
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+function inr(paise) {
+  return `₹${fromPaise(paise).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+router.get('/:id/receipt', auth, attachScope, async (req, res) => {
+  const access = await participant(req, res);
+  if (!access) return;
+  const booking = await Booking.findById(access._id)
+    .populate('spotId', 'title address city locality slotNo buildingName')
+    .populate('hostId', 'name phone')
+    .populate('driverId', 'name phone vehicleNumber')
+    .lean();
+  const payment = await Payment.findOne({ bookingId: booking._id, status: { $in: ['escrow', 'released', 'refunded'] } }).sort({ createdAt: -1 }).lean();
+  const fmt = (date) => new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
+  const rows = [
+    ['Base parking', valuePaise(booking, 'baseAmount')],
+    ['Platform fee', valuePaise(booking, 'commission')],
+    ['GST', valuePaise(booking, 'gst')],
+  ];
+  if (valuePaise(booking, 'overstayAmount') > 0) rows.push(['Overstay', valuePaise(booking, 'overstayAmount')]);
+  if (valuePaise(booking, 'refundAmount') > 0) rows.push(['Refunded', -valuePaise(booking, 'refundAmount')]);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpotEarn receipt ${escapeHtml(booking._id)}</title><style>
+  body{font-family:ui-sans-serif,system-ui,sans-serif;color:#111;max-width:720px;margin:0 auto;padding:32px;line-height:1.5}header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #111;padding-bottom:16px}h1{font-size:24px;margin:0}.muted{color:#666;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:24px 0}table{width:100%;border-collapse:collapse;margin-top:12px}td,th{padding:8px 0;border-bottom:1px solid #ddd;text-align:left}td:last-child,th:last-child{text-align:right}.total{font-weight:700;font-size:18px;border-top:2px solid #111}.badge{display:inline-block;background:#F0F9F2;border:1px solid #1FA637;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:700}button{margin-top:24px;background:#111;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer}@media print{button{display:none}body{padding:0}}</style></head><body>
+  <header><div><h1>SpotEarn</h1><p class="muted">Parking receipt</p></div><div style="text-align:right"><span class="badge">${escapeHtml(booking.status)}</span><p class="muted">#${escapeHtml(String(booking._id).slice(-8).toUpperCase())}</p></div></header>
+  <div class="grid"><div><p class="muted">Parking</p><strong>${escapeHtml(booking.spotId?.title || 'Parking spot')}</strong><br>${escapeHtml(booking.spotId?.buildingName || '')}<br>${escapeHtml(booking.spotId?.address || '')}<br>${escapeHtml(booking.spotId?.city || '')}</div><div><p class="muted">Booking</p>${escapeHtml(fmt(booking.startTime))}<br>to ${escapeHtml(fmt(booking.endTime))}<br><br><strong>${escapeHtml(booking.driverId?.name || 'Driver')}</strong><br>${escapeHtml(booking.driverId?.vehicleNumber || '')}</div></div>
+  <p class="muted">Host: ${escapeHtml(booking.hostId?.name || 'Host')} · Payment: ${escapeHtml(payment?.method || 'wallet')} · ${escapeHtml(payment?.status || 'n/a')}</p>
+  <table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody>${rows.map(([label, paise]) => `<tr><td>${escapeHtml(label)}</td><td>${inr(Math.abs(paise))}${paise < 0 ? ' (refund)' : ''}</td></tr>`).join('')}<tr class="total"><td>Total</td><td>${inr(valuePaise(booking, 'totalAmount'))}</td></tr></tbody></table>
+  <p class="muted">Generated ${escapeHtml(fmt(new Date()))}. This is a system-generated receipt. Keep it for your records.</p><button onclick="window.print()">Print / save as PDF</button>
+  </body></html>`;
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('html').send(html);
 });
 
 router.get('/:id', auth, attachScope, async (req, res) => {

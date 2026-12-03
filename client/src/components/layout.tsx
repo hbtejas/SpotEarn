@@ -149,11 +149,11 @@ export function AppShell() {
   useSocketEvent<any>('spot_listed', () => qc.invalidateQueries({ queryKey: ['nearby'] }));
 
   const handleLogout = () => {
-    const refreshToken = localStorage.getItem('spotearn_refresh_token');
-    api.post('/auth/logout', { refreshToken }).catch(() => {});
+    api.post('/auth/logout').catch(() => {});
     disconnectSocket();
     logout();
     qc.clear();
+    navigate('/');
     navigate('/');
   };
 

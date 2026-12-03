@@ -13,6 +13,7 @@ const redisUrl = process.env.REDIS_URL || '';
 const allowMockOtp = process.env.ALLOW_MOCK_OTP === 'true';
 const allowMockPayments = process.env.ALLOW_MOCK_PAYMENTS === 'true';
 const allowLegacyAdminAuth = process.env.ALLOW_LEGACY_ADMIN_AUTH === 'true';
+const emailProvider = process.env.EMAIL_PROVIDER || (isProduction ? 'smtp' : 'capture');
 
 if (isProduction) {
   const problems = [];
@@ -22,6 +23,8 @@ if (isProduction) {
   if (otpProvider === 'mock' && !allowMockOtp) problems.push('OTP_PROVIDER=msg91|twilio (or ALLOW_MOCK_OTP=true for a demo)');
   if (youpiMock && !allowMockPayments) problems.push('YOUPI_MOCK=false (or ALLOW_MOCK_PAYMENTS=true for a demo)');
   if (adminAuthMode !== 'oidc' && !allowLegacyAdminAuth) problems.push('ADMIN_AUTH_MODE=oidc (or ALLOW_LEGACY_ADMIN_AUTH=true for a demo)');
+  if (emailProvider !== 'smtp') problems.push('EMAIL_PROVIDER=smtp for password verification/reset mail');
+  if (emailProvider === 'smtp' && (!process.env.SMTP_HOST || !process.env.SMTP_FROM)) problems.push('SMTP_HOST and SMTP_FROM');
   if (problems.length) {
     throw new Error(`[config] invalid production configuration: ${problems.join(', ')}`);
   }
@@ -46,6 +49,24 @@ module.exports = {
   allowMockOtp,
   allowMockPayments,
   allowLegacyAdminAuth,
+  email: {
+    provider: emailProvider,
+    from: process.env.SMTP_FROM || 'SpotEarn <no-reply@spotearn.local>',
+    smtp: {
+      host: process.env.SMTP_HOST || '',
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === 'true',
+      user: process.env.SMTP_USER || '',
+      pass: process.env.SMTP_PASS || '',
+    },
+    verificationTtlMs: Number(process.env.EMAIL_VERIFICATION_TTL_MS || 24 * 60 * 60 * 1000),
+    resetTtlMs: Number(process.env.PASSWORD_RESET_TTL_MS || 30 * 60 * 1000),
+  },
+  password: {
+    minLength: Number(process.env.PASSWORD_MIN_LENGTH || 8),
+    maxAttempts: Number(process.env.PASSWORD_MAX_ATTEMPTS || 5),
+    lockMs: Number(process.env.PASSWORD_LOCK_MS || 15 * 60 * 1000),
+  },
   adminAuth: {
     mode: adminAuthMode,
     issuer: process.env.OIDC_ISSUER || '',

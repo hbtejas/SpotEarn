@@ -41,8 +41,7 @@ export default function ProfilePage() {
   };
 
   const doLogout = () => {
-    const refreshToken = localStorage.getItem('spotearn_refresh_token');
-    api.post('/auth/logout', { refreshToken }).catch(() => {});
+    api.post('/auth/logout').catch(() => {});
     disconnectSocket();
     logout();
     qc.clear();
