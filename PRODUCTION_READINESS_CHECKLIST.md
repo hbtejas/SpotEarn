@@ -6,7 +6,7 @@ Branch: `release/staging-hardening`
 ## Passed
 
 - [x] Production build succeeds on Vite 8 + PWA 2 (`npm run build`).
-- [x] 56 automated backend tests pass (`npm test`).
+- [x] 65 automated backend tests pass (`npm test`).
 - [x] Full browser regression passes (`npm run test:qa`): **FULL QA: PASS**.
 - [x] Cross-browser Playwright: 8/8 Chromium/Firefox/WebKit/mobile Chrome.
 - [x] Axe WCAG: 0 violations on the audited route matrix.
@@ -20,6 +20,7 @@ Branch: `release/staging-hardening`
 - [x] Local VAPID capability enabled (`pushEnabled:true`).
 - [x] Health endpoint, transaction check, production config fail-fast, blank-seed check, queue/payment/OTP/admin/push mode flags.
 - [x] JWT refresh rotation/revocation; blocked-account checks.
+- [x] Optional email/password auth, hashed verification/reset tokens, lockout, HttpOnly refresh cookie, booking receipts, exit evidence, favorites, and reconciliation report.
 - [x] YouPI HMAC raw-body verification, timestamp, replay/UTR idempotency; observed/reconciled separation.
 - [x] Request IDs, sanitized 500s, API/payment rate limits, structured logs, metrics, optional Sentry.
 - [x] Canonical integer paise, exact refund allocation, transactional money mutations, rollback/concurrency tests.

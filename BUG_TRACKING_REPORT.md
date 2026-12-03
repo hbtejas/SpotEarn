@@ -16,7 +16,7 @@
 | BUG-010 | High | Payment | Legacy mock wallet top-up could credit in production | Production 403 gate | Code review/build |
 | BUG-011 | Low | UI | Dead low-wallet modal in booking detail | Removed | Build |
 | BUG-012 | Medium | UI | Janky scrolling, sticky-header drift, anchors, drift, offscreen animations | `overflow-x: clip`, solid headers, explicit anchors, in-view gating, paused animations | Scroll audit 320–1440 passes |
-| BUG-013 | Critical | Money | Rupee floats canonical across money fields | Canonical paise, exact helpers, compatibility mirrors, seed/hooks, idempotent migration | 56 tests + migration evidence |
+| BUG-013 | Critical | Money | Rupee floats canonical across money fields | Canonical paise, exact helpers, compatibility mirrors, seed/hooks, idempotent migration | 65 tests + migration evidence |
 | BUG-014 | High | Ledger | Partial wallet/payment/ledger sequences | Transactions, conditional claims, shared job services, exact ledger, fault hooks | Rollback/concurrency tests pass |
 | BUG-015 | High | RBAC | Cross-building access and dispute IDOR | Scope middleware, booking scope, guard binding, socket auth, scoped tests | 8 authz tests pass |
 | BUG-016 | High | Queues | Cron-only multi-instance operation | BullMQ workers, deterministic repeat jobs, cron fallback | Queue mode/unit tests pass; Redis integration pending |
@@ -41,9 +41,18 @@
 | OPN-013 | High | Deployment | Money migration not executed on production Atlas | Backup, dry-run, `--apply --confirm`, verify, retain report |
 | OPN-014 | High | Operations | Cloud deploy, backup/DR, SMS/Cloudinary evidence absent | Execute runbooks in `docs/runbooks/OPERATIONS.md` |
 
+## Additional verified fixes (2026-12-03)
+
+- Optional email/password auth with scrypt hashing, hashed single-use verify/reset tokens, lockout, SMTP/capture transport, and tests.
+- Refresh tokens moved to HttpOnly/SameSite cookies; logout/reuse revocation tested.
+- Participant-only printable booking receipts.
+- Guard exit QR/OTP evidence without settlement.
+- Admin financial reconciliation for pending/observed payments, duplicate escrow/UTR, ledger and booking mismatches, and negative wallets.
+- Authenticated favorites with approved-spot-only enforcement.
+
 ## Reproduction evidence
 
-- `npm test`: **56 pass, 0 fail**.
+- `npm test`: **65 pass, 0 fail**.
 - `npm run test:qa`: **FULL QA: PASS** (flows, hero, scroll, realtime, failure, monthly, host/admin, axe, responsive, release config).
 - `npx playwright test`: **8/8 pass** (Chromium, Firefox, WebKit, mobile Chrome).
 - Production Lighthouse: Performance 86, Accessibility 100, Best Practices 100, SEO 92.
@@ -57,4 +66,4 @@
 
 ## Status
 
-The app is **staging-ready** and locally fully usable. Real-money production remains blocked only by external execution and evidence: Atlas migration, live YouPI, Cognito validation, payout rail, Redis worker drill, VAPID delivery, staging load, observability alerts, backup/DR, cloud deployment, SMS, and Cloudinary.
+The app is **staging-ready** and locally fully usable. Real-money production remains blocked only by external execution and evidence: Atlas migration, live YouPI, Cognito validation, SMTP delivery, payout rail, Redis worker drill, VAPID delivery, staging load, observability alerts, backup/DR, cloud deployment, SMS, and Cloudinary.

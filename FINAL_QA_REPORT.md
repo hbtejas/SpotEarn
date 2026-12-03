@@ -13,7 +13,7 @@ It is still **not cleared for real-money production** because these require exte
 
 | Check | Result |
 |---|---|
-| Backend tests (`npm test`) | **56 passed, 0 failed** |
+| Backend tests (`npm test`) | **65 passed, 0 failed** |
 | Typecheck (`npm run typecheck`) | Pass |
 | Production build (`npm run build`, Vite 8 + PWA 2) | Pass |
 | Full browser QA (`npm run test:qa`) | **FULL QA: PASS** |
@@ -38,6 +38,8 @@ It is still **not cleared for real-money production** because these require exte
 - OIDC/Cognito admin login boundary (PKCE, JWKS signature, issuer/audience/expiry/MFA/group checks), fail-closed production mode, OIDC-aware admin UI, and legacy demo fallback.
 - Payout provider interface, manual adapter, payout lifecycle (requested/approved/paid/failed/rejected), UTR evidence, idempotency, duplicate-open guard, wallet refunds, and balanced ledger settlement/reversal.
 - Production guards for mock OTP, mock payments, legacy admin auth, and standalone MongoDB transaction support.
+- Optional email/password auth with scrypt hashing, verification/reset/change, lockout, hashed single-use tokens, SMTP/capture boundary, and HttpOnly refresh cookies.
+- Participant-only booking receipts, favorites, scoped guard exit verification, and an admin financial reconciliation endpoint for pending/observed payments, duplicate escrow/UTR, ledger imbalance, booking totals, and negative wallets.
 - Migration `--confirm` gate and report artifacts; migration/backup/YouPI/Cognito/queue/push/SMS/Cloudinary runbooks.
 - Targeted landing-page refresh: truthful live proof, clearer driver/host paths, live-map featured spot, trust narrative, host CTA, and grouped footer. Hero/diorama/search/scroll behavior preserved.
 - Vite 8 + PWA 2 upgrade, production dependency audit clean, Playwright cross-browser suite, Lighthouse report script, improved k6 thresholds, and CI checks for Docker, migration dry-run, audits, and cross-browser smoke.
@@ -49,6 +51,7 @@ It is still **not cleared for real-money production** because these require exte
 3. Configure Cognito/OIDC and verify live MFA/group/session behavior.
 4. Connect a payout provider and complete KYC/settlement reconciliation.
 5. Deploy AWS/Render/Vercel infrastructure and obtain HTTPS/monitoring/backup evidence.
+6. Configure the production SMTP provider for email verification/reset.
 6. Run k6 against staging and connect Sentry/OTLP alerts.
 7. Configure real SMS/DLT and Cloudinary.
 

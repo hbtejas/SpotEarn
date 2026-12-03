@@ -13,6 +13,7 @@ const { withTransaction } = require('../services/transaction');
 const { failAt } = require('../testing/faults');
 const { attachScope, isGlobalView, canAccessSpot, canAccessBooking, spotScopeFilter, bookingScopeFilter, scopedUserIds } = require('../middleware/scope');
 const payoutProvider = require('../services/payout.service');
+const { reconcile } = require('../services/reconciliation.service');
 
 router.use(adminAuth);
 
@@ -158,6 +159,14 @@ router.patch('/disputes/:id', adminOnly, attachScope, requireAnyPermission(['dis
     res.json({ dispute });
   } catch (error) {
     res.status(error.status || 500).json({ error: { code: error.code || 'ERROR', message: error.message } });
+  }
+});
+
+router.get('/finance/reconciliation', requirePermission('finance:read'), async (req, res, next) => {
+  try {
+    res.json(await reconcile());
+  } catch (error) {
+    next(error);
   }
 });
 

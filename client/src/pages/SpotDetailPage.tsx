@@ -11,6 +11,7 @@ import { PageTransition } from '../components/common';
 import { SpotMap } from '../components/maps';
 import { Badge, Button, Card, EmptyState, Spinner, Tabs } from '../components/ui';
 import { cn } from '../lib/cn';
+import FavoriteButton from '../components/FavoriteButton';
 
 export default function SpotDetailPage() {
   const { id = '' } = useParams();
@@ -80,6 +81,7 @@ export default function SpotDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <h1 className="font-display text-[28px] font-bold leading-tight tracking-[-0.03em] md:text-[40px]">{spot.title}</h1>
+                  <div className="mt-3"><FavoriteButton spotId={String(spot._id)} /></div>
                   <p className="mt-2 flex items-center gap-1.5 text-[15px] text-ink-2"><MapPin size={14} aria-hidden="true" /> {spot.address}</p>
                   <p className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-2">
                     <span className="inline-flex items-center gap-1"><BadgeCheck size={13} className="text-accent" aria-hidden="true" /> Hosted by {spot.host?.name}</span>
