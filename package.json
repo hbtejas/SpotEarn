@@ -43,6 +43,9 @@
     },
     "ws": "^8.23.1"
   },
+  "optionalDependencies": {
+    "@rolldown/binding-linux-x64-gnu": "1.3.4"
+  },
   "engines": {
     "node": ">=20"
   }
