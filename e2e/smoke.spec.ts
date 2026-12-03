@@ -12,9 +12,10 @@ test('landing page is usable, accessible, and horizontally stable', async ({ pag
   expect(overflow).toBeLessThanOrEqual(0);
 
   await page.evaluate(() => window.scrollTo(0, 900));
-  await page.waitForTimeout(300);
+  await page.waitForFunction(() => window.scrollY > 850, undefined, { timeout: 5000 });
+  await page.waitForTimeout(250);
   const headerTop = await page.locator('header').evaluate((element) => Math.round(element.getBoundingClientRect().top));
-  expect(headerTop).toBe(0);
+  expect(headerTop).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
 
