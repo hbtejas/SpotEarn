@@ -14,6 +14,7 @@ const { failAt } = require('../testing/faults');
 const { attachScope, isGlobalView, canAccessSpot, canAccessBooking, spotScopeFilter, bookingScopeFilter, scopedUserIds } = require('../middleware/scope');
 const payoutProvider = require('../services/payout.service');
 const { reconcile } = require('../services/reconciliation.service');
+const { notifyMatchingSavedSearches } = require('../services/saved-search.service');
 
 router.use(adminAuth);
 
@@ -72,6 +73,7 @@ router.patch('/spots/:id/approve', adminOnly, attachScope, requirePermission('sp
   spot.status = req.body.status === 'rejected' ? 'rejected' : 'approved';
   await spot.save();
   await recordAudit(req, 'spot.approve', 'spot', spot._id, { status: before }, { status: spot.status });
+  if (spot.status === 'approved' && spot.isListed) notifyMatchingSavedSearches(spot).catch((error) => console.error('[saved-search]', error.message));
   res.json({ spot });
 });
 

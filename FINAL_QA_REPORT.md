@@ -13,7 +13,7 @@ It is still **not cleared for real-money production** because these require exte
 
 | Check | Result |
 |---|---|
-| Backend tests (`npm test`) | **65 passed, 0 failed** |
+| Backend tests (`npm test`) | **66 passed, 0 failed** |
 | Typecheck (`npm run typecheck`) | Pass |
 | Production build (`npm run build`, Vite 8 + PWA 2) | Pass |
 | Full browser QA (`npm run test:qa`) | **FULL QA: PASS** |

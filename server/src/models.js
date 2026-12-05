@@ -318,6 +318,16 @@ const authTokenSchema = new mongoose.Schema({
 }, { timestamps: true });
 authTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
+const savedSearchSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  label: { type: String, maxlength: 80, default: 'Saved search' },
+  filters: { type: mongoose.Schema.Types.Mixed, default: {} },
+  enabled: { type: Boolean, default: true },
+  notifiedSpotIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Spot' }],
+  lastNotifiedAt: Date,
+}, { timestamps: true });
+savedSearchSchema.index({ enabled: 1, userId: 1 });
+
 const idempotencyKeySchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   scope: { type: String, required: true },
@@ -468,6 +478,7 @@ module.exports = {
   Membership: mongoose.model('Membership', membershipSchema),
   RefreshSession: mongoose.model('RefreshSession', refreshSessionSchema),
   AuthToken: mongoose.model('AuthToken', authTokenSchema),
+  SavedSearch: mongoose.model('SavedSearch', savedSearchSchema),
   IdempotencyKey: mongoose.model('IdempotencyKey', idempotencyKeySchema),
   OutboxEvent: mongoose.model('OutboxEvent', outboxEventSchema),
   LedgerEntry: mongoose.model('LedgerEntry', ledgerEntrySchema),

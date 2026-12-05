@@ -6,7 +6,7 @@ Branch: `release/staging-hardening`
 ## Passed
 
 - [x] Production build succeeds on Vite 8 + PWA 2 (`npm run build`).
-- [x] 65 automated backend tests pass (`npm test`).
+- [x] 66 automated backend tests pass (`npm test`).
 - [x] Full browser regression passes (`npm run test:qa`): **FULL QA: PASS**.
 - [x] Cross-browser Playwright: 8/8 Chromium/Firefox/WebKit/mobile Chrome.
 - [x] Axe WCAG: 0 violations on the audited route matrix.

@@ -103,7 +103,7 @@ The repo now contains the first production-scale foundation:
 - Web Push subscriptions, PWA push handling, Profile opt-in, VAPID capability gating, and notification delivery are implemented. Generate local keys with `npm run generate:vapid`; production should use managed VAPID secrets.
 - Admin OIDC/Cognito login (PKCE, JWKS, MFA/group checks), finance payout approval/settlement/reversal, structured JSON logs, request metrics, optional Sentry, and expanded health flags are implemented.
 - Phone OTP remains primary; optional email/password uses scrypt hashing, hashed single-use verification/reset tokens, lockout, session revocation, and an HttpOnly refresh cookie. Production requires SMTP; local/test use capture.
-- Participants can download a printable GST/fee receipt; drivers can save favorites; guards can verify exit evidence; admins can inspect a financial reconciliation report.
+- Participants can download a printable GST/fee receipt; drivers can save favorites and saved-search alerts; guards can verify exit evidence; admins can inspect and operate financial reconciliation and payouts.
 - `server/src/redis.js` enables distributed spot locks and the Socket.io Redis adapter when `REDIS_URL` is set; local mode falls back to Mongo locks.
 - Rotating refresh sessions (`/api/auth/refresh`, `/api/auth/sessions`, `/api/auth/logout`) and RBAC permissions are implemented. Access tokens default to 7 days locally and 15 minutes in production.
 - Idempotency keys protect booking mutations; a double-entry ledger records confirmations, releases, refunds, and payouts.

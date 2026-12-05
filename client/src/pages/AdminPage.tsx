@@ -37,6 +37,7 @@ export default function AdminPage() {
   const usersQ = useQuery({ queryKey: ['admin-users', userQuery], queryFn: async () => (await api.get('/admin/users', { params: userQuery ? { q: userQuery } : {} })).data, enabled: isAdmin && tab === 'users' });
   const liveQ = useQuery({ queryKey: ['admin-live'], queryFn: async () => (await api.get('/admin/bookings/live')).data, enabled: isAdmin && tab === 'overview', refetchInterval: 15000 });
   const payoutsQ = useQuery({ queryKey: ['admin-payouts'], queryFn: async () => (await api.get('/admin/payouts')).data, enabled: canManagePayouts && tab === 'payouts' });
+  const reconciliationQ = useQuery({ queryKey: ['admin-reconciliation'], queryFn: async () => (await api.get('/admin/finance/reconciliation')).data, enabled: canManagePayouts && tab === 'payouts' });
 
   if (!me && !oidcMode) return <Navigate to="/auth" replace />;
   if (!isAdmin) {
@@ -196,6 +197,19 @@ export default function AdminPage() {
 
         {tab === 'payouts' && canManagePayouts && (
           <div className="space-y-3">
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div><p className="font-display text-[13px] font-bold">Financial reconciliation</p><p className="mt-1 text-[11px] text-ink-2">Pending payments, duplicate UTR/escrow, ledger and booking mismatches, negative wallets.</p></div>
+                <span className={`rounded-2xl border px-2.5 py-1 font-display text-[10px] font-bold ${reconciliationQ.data?.ok ? 'border-accent bg-tint text-black' : 'border-red-300 bg-red-50 text-red-800'}`}>{reconciliationQ.data?.ok ? 'Clear' : 'Review'}</span>
+              </div>
+              {reconciliationQ.data && (
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {Object.entries(reconciliationQ.data.checks || {}).map(([key, value]) => (
+                    <div key={key} className="rounded-xl border border-line-soft p-2.5"><p className="text-[9px] font-bold uppercase tracking-[0.08em] text-ink-2">{key.replace(/([A-Z])/g, ' $1')}</p><p className={`mt-1 font-display text-lg font-bold ${Number(value) ? 'text-red-700' : ''}`}>{String(value)}</p></div>
+                  ))}
+                </div>
+              )}
+            </Card>
             {payoutsQ.isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
             {(payoutsQ.data?.payouts || []).length === 0 && !payoutsQ.isLoading && <Card className="p-6 text-center text-sm text-muted">No payout requests.</Card>}
             {(payoutsQ.data?.payouts || []).map((p: any) => (

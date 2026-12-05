@@ -49,6 +49,8 @@
 - Guard exit QR/OTP evidence without settlement.
 - Admin financial reconciliation for pending/observed payments, duplicate escrow/UTR, ledger and booking mismatches, and negative wallets.
 - Authenticated favorites with approved-spot-only enforcement.
+- Saved-search alerts with idempotent matching, push/in-app notifications, search-page save action, and profile management.
+- Admin payout reconciliation panel and profile favorites/saved-search management.
 
 ## Reproduction evidence
 

@@ -22,7 +22,7 @@ React, Express, Mongoose, Socket.io, Zod, JWT, YouPI API/checkout, Atlas, Redis 
 
 ## Verified strengths
 
-- 65 backend tests pass, including exact paise boundaries, idempotent money migration, concurrent confirmation, extension settlement, payout lifecycle/rollback, authorization/RBAC, admin OIDC fail-closed, infrastructure, email/password auth, HttpOnly cookie refresh, receipts, exit verification, reconciliation, favorites, YouPI observed/reconciled, migration, and socket.
+- 66 backend tests pass, including exact paise boundaries, idempotent money migration, concurrent confirmation, extension settlement, payout lifecycle/rollback, authorization/RBAC, admin OIDC fail-closed, infrastructure, email/password auth, HttpOnly cookie refresh, receipts, exit verification, reconciliation, favorites, saved-search alerts, YouPI observed/reconciled, migration, and socket.
 - Playwright Chromium/Firefox/WebKit/mobile Chrome: 8/8 pass.
 - Lighthouse production preview: Performance 86, Accessibility 100, Best Practices 100, SEO 92.
 - Production dependency audit: 0 vulnerabilities.

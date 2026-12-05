@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Map, List, SlidersHorizontal, LocateFixed, Search as SearchIcon, X, Loader2, ArrowDownUp, CalendarDays, ShieldCheck } from 'lucide-react';
+import { Bookmark, Map, List, SlidersHorizontal, LocateFixed, Search as SearchIcon, X, Loader2, ArrowDownUp, CalendarDays, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '../lib/api';
+import { api, getErrorMessage } from '../lib/api';
+import { useAuth } from '../store/auth';
 import { useI18n } from '../lib/i18n';
 import { useSocketEvent, getSocket } from '../lib/socket';
 import { PageTransition, SpotCard } from '../components/common';
@@ -42,6 +43,30 @@ export default function SearchPage() {
   const [filterOpen, setFilterOpen] = useState(false);
   const [locating, setLocating] = useState(false);
   const [sort, setSort] = useState<'distance' | 'price' | 'rating'>('distance');
+  const token = useAuth((state) => state.token);
+  const [savingSearch, setSavingSearch] = useState(false);
+
+  const saveSearch = async () => {
+    if (!token) {
+      toast.error('Log in to save this search.');
+      return;
+    }
+    setSavingSearch(true);
+    try {
+      await api.post('/saved-searches', {
+        label: q || `${city} parking`,
+        city,
+        q: q || undefined,
+        maxPrice,
+        vehicleType: vehicleType || undefined,
+      });
+      toast.success('Search saved. We will alert you when a match is listed.');
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSavingSearch(false);
+    }
+  };
 
   const planDate = params.get('date') || '';
   const planTime = params.get('time') || '';
@@ -216,6 +241,9 @@ export default function SearchPage() {
               <option value="rating">Top rated</option>
             </Select>
           </label>
+          <Button variant="secondary" size="sm" onClick={saveSearch} disabled={savingSearch} className="min-h-[40px]" aria-label="Save search">
+            <Bookmark size={14} aria-hidden="true" /> <span className="hidden sm:inline">Save search</span>
+          </Button>
         </div>
 
         {view === 'map' && (

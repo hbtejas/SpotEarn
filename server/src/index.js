@@ -26,6 +26,7 @@ const extrasRoutes = require('./routes/extras').router;
 const uploadRoutes = require('./routes/uploads').router;
 const geoRoutes = require('./routes/geo').router;
 const favoriteRoutes = require('./routes/favorites').router;
+const savedSearchRoutes = require('./routes/savedSearches').router;
 const pushRoutes = require('./routes/push').router;
 
 const app = express();
@@ -56,6 +57,7 @@ app.use('/api/guard', guardRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/favorites', favoriteRoutes);
+app.use('/api/saved-searches', savedSearchRoutes);
 app.use('/api/push', pushRoutes);
 app.use('/api', geoRoutes);
 app.use('/api', extrasRoutes);

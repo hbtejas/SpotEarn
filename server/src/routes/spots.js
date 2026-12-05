@@ -4,6 +4,7 @@ const { Spot, Booking, Review, City, Locality, Building } = require('../models')
 const { auth } = require('./auth');
 const { moneyBreakdown, haversine, RUPEE, escapeRegex, maskPhone } = require('../utils');
 const { toPaise } = require('../money');
+const { notifyMatchingSavedSearches } = require('../services/saved-search.service');
 const { emitSpot } = require('../realtime');
 const { requirePermission } = require('../permissions');
 const { attachScope, canAccessSpot, spotScopeFilter } = require('../middleware/scope');
@@ -214,6 +215,7 @@ router.patch('/:id/toggle', auth, requirePermission('spots:manage'), attachScope
   spot.autoHidden = false;
   await spot.save();
   emitSpot(spot, spot.isListed ? 'spot_listed' : 'spot_unlisted');
+  if (spot.isListed && spot.status === 'approved') notifyMatchingSavedSearches(spot).catch((error) => console.error('[saved-search]', error.message));
   res.json(publicSpot(spot));
 });
 
