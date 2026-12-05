@@ -14,15 +14,39 @@
     "build": "npm run build --workspace server && npm run build --workspace client",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
     "test": "npm run test --workspace server",
+    "test:client": "npm run test --workspace client",
     "seed": "npm run seed --workspace server",
     "start": "npm run start --workspace server",
     "test:qa": "node scripts/qa-final.mjs",
+    "test:cross-browser": "playwright test",
+    "audit:lighthouse": "node scripts/lighthouse-audit.mjs",
+    "test:load": "k6 run load/k6-search-hold.js",
+    "test:load:smoke": "k6 run -e LOAD_PROFILE=smoke load/k6-search-hold.js",
+    "youpi:webhook": "node scripts/youpi-webhook-send.mjs",
+    "generate:vapid": "node scripts/generate-vapid.mjs",
     "worker": "npm run worker --workspace server"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "axe-core": "^4.14.1",
     "concurrently": "^9.1.2",
+    "lighthouse": "^13.6.0",
     "puppeteer-core": "^25.19.0"
+  },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.1"
+    },
+    "socket.io-client": {
+      "engine.io-client": {
+        "ws": "8.23.1"
+      }
+    },
+    "ws": "^8.23.1"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-linux-x64-gnu": "1.3.4",
+    "lightningcss-linux-x64-gnu": "1.33.0"
   },
   "engines": {
     "node": ">=20"

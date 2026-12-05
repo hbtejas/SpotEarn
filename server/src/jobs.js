@@ -2,7 +2,11 @@ const cron = require('node-cron');
 const config = require('./config');
 const { Booking, Spot, Payment, Notification, User } = require('./models');
 const { emitSpot, emitBooking, notify } = require('./realtime');
-const { RUPEE, overstayFee, randomDigits } = require('./utils');
+const { fromPaise, overstayFeePaise, valuePaise } = require('./money');
+const { processNoShow, chargeOverstay } = require('./services/booking.service');
+const { resolveJobScheduler } = require('./queue/mode');
+const { registerRepeats, startWorkers, closeQueue } = require('./queue');
+const { log } = require('./logging');
 
 async function expireHolds() {
   const expired = await Booking.find({ status: 'hold', holdExpiresAt: { $lt: new Date() } }).limit(50);
@@ -23,31 +27,11 @@ async function processNoShows() {
     startTime: { $lte: cutoff },
     '$or': [{ checkedInAt: { $exists: false } }, { checkedInAt: null }],
   });
-  for (const b of noShows) {
-    b.status = 'noShow';
-    b.cancelledBy = 'system';
-    b.cancelledAt = new Date();
-    await b.save();
-    await Payment.findOneAndUpdate(
-      { bookingId: b._id, status: 'escrow' },
-      { $set: { status: 'refunded', refundedAmount: RUPEE(b.totalAmount * 0.5) } }
-    );
-    await Payment.create({
-      bookingId: b._id,
-      userId: b.driverId,
-      method: 'wallet',
-      amount: RUPEE(b.totalAmount * 0.5),
-      status: 'refunded',
-      meta: { reason: 'no-show refund' },
-    });
-    await User.findByIdAndUpdate(b.driverId, { $inc: { walletBalance: RUPEE(b.totalAmount * 0.5) } });
-    await Spot.findByIdAndUpdate(b.spotId, { $set: { isListed: true, autoHidden: false } });
-    emitSpot(await Spot.findById(b.spotId), 'spot_listed');
-    emitBooking(b, 'booking_cancelled');
-    notify(b.driverId, { type: 'noShow', title: 'Booking cancelled', body: 'No-show: 50% refund credited.' });
-    notify(b.hostId, { type: 'noShow', title: 'No-show', body: 'Your spot was automatically re-listed.' });
+  let processed = 0;
+  for (const booking of noShows) {
+    if (await processNoShow(booking._id)) processed += 1;
   }
-  return noShows.length;
+  return processed;
 }
 
 async function processRemindersAndOverstay() {
@@ -68,18 +52,11 @@ async function processRemindersAndOverstay() {
   for (const b of active) {
     const end = new Date(b.endTime).getTime();
     if (now > end) {
-      const fee = overstayFee(b.endTime, now);
-      if (fee > 0 && b.overstayAmount === 0) {
-        b.overstayAmount = fee;
-        const updated = await User.findByIdAndUpdate(b.driverId, { $inc: { walletBalance: -fee } }, { new: true });
-        if (updated.walletBalance < 0) {
-          b.overstayUnpaid = -updated.walletBalance;
-          await User.findByIdAndUpdate(b.driverId, { $set: { walletBalance: 0 } });
-        }
-        await b.save();
+      const result = await chargeOverstay(b._id, now);
+      if (result && result.chargedPaise > 0) {
         charged++;
-        notify(b.driverId, { type: 'overstay', title: 'Overstay charge', body: `₹${fee} charged for extra parking time.` });
-        notify(b.hostId, { type: 'overstay', title: 'Overstay alert', body: `Driver overstayed by ₹${fee} worth of time.` });
+        notify(b.driverId, { type: 'overstay', title: 'Overstay charge', body: `₹${fromPaise(result.chargedPaise)} charged for extra parking time.` });
+        notify(b.hostId, { type: 'overstay', title: 'Overstay alert', body: `Driver overstayed by ₹${fromPaise(valuePaise(result.booking, 'overstayAmount'))} worth of time.` });
       }
     }
   }
@@ -128,42 +105,63 @@ async function processSchedules() {
   return changed;
 }
 
-function startJobs() {
-  if (!config.runJobs) return;
-  setInterval(async () => {
-    try {
-      const result = await expireHolds();
-      if (result && result.length) {
-        for (const b of result) {
-          emitSpot(await Spot.findById(b.spotId), 'spot_listed');
-          emitBooking(b, 'booking_cancelled');
-        }
-      }
-    } catch (err) {
-      console.error('[jobs] expireHolds', err.message);
+async function runHoldExpiry() {
+  const result = await expireHolds();
+  if (result && result.length) {
+    for (const b of result) {
+      emitSpot(await Spot.findById(b.spotId), 'spot_listed');
+      emitBooking(b, 'booking_cancelled');
     }
-  }, 5000);
-
-  cron.schedule('* * * * *', async () => {
-    try {
-      await processNoShows();
-      const r = await processRemindersAndOverstay();
-      const { expirePendingPayments } = require('./services/youpi.service');
-      const expiredPayments = await expirePendingPayments();
-      if (r.upcoming || r.charged || expiredPayments) console.log(`[jobs] reminders=${r.upcoming} overstayCharges=${r.charged} youpiExpired=${expiredPayments}`);
-    } catch (err) {
-      console.error('[jobs] minute', err.message);
-    }
-  });
-
-  cron.schedule('*/5 * * * *', async () => {
-    try {
-      const changed = await processSchedules();
-      if (changed) console.log(`[jobs] schedule changed ${changed} spots`);
-    } catch (err) {
-      console.error('[jobs] schedule', err.message);
-    }
-  });
+  }
 }
 
-module.exports = { startJobs, expireHolds, processNoShows, processRemindersAndOverstay, processSchedules };
+async function runMinute() {
+  await processNoShows();
+  const r = await processRemindersAndOverstay();
+  const { expirePendingPayments } = require('./services/youpi.service');
+  const expiredPayments = await expirePendingPayments();
+  if (r.upcoming || r.charged || expiredPayments) log('info', 'jobs.minute', { reminders: r.upcoming, overstayCharges: r.charged, youpiExpired: expiredPayments });
+}
+
+async function runSchedules() {
+  const changed = await processSchedules();
+  if (changed) log('info', 'jobs.schedules', { changed });
+}
+
+const jobHandlers = {
+  expireHolds: runHoldExpiry,
+  minute: runMinute,
+  schedules: runSchedules,
+};
+
+async function startJobs() {
+  if (!config.runJobs) return 'off';
+  const mode = resolveJobScheduler(config);
+  if (mode === 'bullmq') {
+    await registerRepeats([
+      { name: 'expireHolds', jobId: 'repeat-expire-holds', every: 5000 },
+      { name: 'minute', jobId: 'repeat-minute', pattern: '* * * * *' },
+      { name: 'schedules', jobId: 'repeat-schedules', pattern: '*/5 * * * *' },
+    ]);
+    const result = await startWorkers(jobHandlers);
+    log('info', 'jobs.scheduler', { mode, started: result.started });
+    return mode;
+  }
+
+  setInterval(() => {
+    runHoldExpiry().catch((err) => log('error', 'jobs.expireHolds', { message: err.message }));
+  }, 5000);
+  cron.schedule('* * * * *', () => {
+    runMinute().catch((err) => log('error', 'jobs.minute', { message: err.message }));
+  });
+  cron.schedule('*/5 * * * *', () => {
+    runSchedules().catch((err) => log('error', 'jobs.schedules', { message: err.message }));
+  });
+  log('info', 'jobs.scheduler', { mode: 'cron' });
+  return 'cron';
+}
+
+module.exports = {
+  startJobs, expireHolds, processNoShows, processRemindersAndOverstay, processSchedules,
+  runHoldExpiry, runMinute, runSchedules, jobHandlers, closeQueue,
+};

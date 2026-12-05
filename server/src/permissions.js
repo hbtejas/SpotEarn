@@ -5,7 +5,7 @@ const ROLE_PERMISSIONS = {
   org_admin: ['org:manage', 'buildings:manage', 'spots:manage', 'earnings:read', 'bookings:read'],
   guard: ['guard:verify'],
   support: ['admin:access', 'admin:read', 'bookings:read', 'users:block', 'disputes:resolve', 'spots:approve', 'audit:read'],
-  finance: ['admin:access', 'admin:read', 'bookings:read', 'finance:read', 'finance:refund', 'audit:read'],
+  finance: ['admin:access', 'admin:read', 'bookings:read', 'finance:read', 'finance:refund', 'payouts:read', 'payouts:manage', 'audit:read'],
   admin: ['*'],
 };
 

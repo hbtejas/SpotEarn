@@ -22,14 +22,14 @@
 }
 
 * { -webkit-tap-highlight-color: transparent; }
-html { scroll-behavior: smooth; overflow-x: hidden; }
+html { overflow-x: clip; }
 html, body, #root { min-height: 100%; }
 
 body {
   @apply bg-canvas font-body text-black antialiased;
   font-size: 17px;
   line-height: 24px;
-  overflow-x: hidden;
+  overflow-x: clip;
   text-rendering: optimizeLegibility;
 }
 
@@ -202,6 +202,9 @@ h1, h2, h3, h4, h5, h6 { @apply font-display; }
 
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .pause-animations, .pause-animations *, .pause-animations *::before, .pause-animations *::after {
+    animation-play-state: paused !important;
+  }
   .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 88px); }
 
   .skeleton {

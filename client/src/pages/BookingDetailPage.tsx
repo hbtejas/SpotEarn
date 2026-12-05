@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { toast } from 'sonner';
-import { ArrowLeft, CheckCircle2, Clock, Copy, MapPin, MessageCircle, Navigation, Plus, ShieldAlert, Star, StopCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Copy, MapPin, MessageCircle, Navigation, Plus, ReceiptText, ShieldAlert, Star, StopCircle, XCircle } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../store/auth';
@@ -86,8 +86,17 @@ export default function BookingDetailPage() {
     if (!window.confirm('Cancel this booking? Refund depends on time to start.')) return;
     act(() => api.post(`/bookings/${id}/cancel`, { reason: 'user cancelled' }), 'Booking cancelled');
   };
-  const hostEarly = () => {
-    if (!window.confirm('Ask the driver to vacate within 30 minutes?')) return;
+  const openReceipt = async () => {
+    try {
+      const response = await api.get(`/bookings/${id}/receipt`, { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([response.data], { type: 'text/html' }));
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
+  const hostEarly = () => {    if (!window.confirm('Ask the driver to vacate within 30 minutes?')) return;
     act(() => api.post(`/bookings/${id}/host-early-return`), 'Driver notified');
   };
   const submitDispute = async () => {
@@ -177,7 +186,8 @@ export default function BookingDetailPage() {
 
           <Card className="p-5">
             <div className="flex flex-wrap gap-2">
-              <Button variant={isDriver && booking.status === 'confirmed' ? 'secondary' : booking.status === 'checkedOut' ? 'secondary' : 'primary'} size="sm" onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${spot?.lat},${spot?.lng}`, '_blank')}><Navigation size={15} aria-hidden="true" /> {t('navigate')}</Button>
+              <Button variant="secondary" size="sm" onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${spot?.lat},${spot?.lng}`, '_blank')}><Navigation size={15} aria-hidden="true" /> {t('navigate')}</Button>
+              <Button variant="secondary" size="sm" onClick={openReceipt}><ReceiptText size={15} aria-hidden="true" /> Receipt</Button>
               {isDriver && booking.status === 'confirmed' && <Button size="sm" onClick={checkin} disabled={busy}><CheckCircle2 size={15} aria-hidden="true" /> Check in</Button>}
               {canManage && <Button variant="secondary" size="sm" onClick={() => extend(30)} disabled={busy}><Plus size={15} aria-hidden="true" /> {t('extend30')}</Button>}
               {canManage && <Button variant="secondary" size="sm" onClick={() => extend(60)} disabled={busy}><Plus size={15} aria-hidden="true" /> {t('extend60')}</Button>}

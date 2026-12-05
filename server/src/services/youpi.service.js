@@ -2,7 +2,8 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const config = require('../config');
 const { Payment, Booking, User, Spot, YoupiWebhookDelivery } = require('../models');
-const { RUPEE, randomDigits, tokenFor } = require('../utils');
+const { fromPaise, toPaise, valuePaise } = require('../money');
+const { randomDigits, tokenFor } = require('../utils');
 const { emitBooking, emitSpot, emitToUser, notify } = require('../realtime');
 const { recordConfirmation, postTransaction, ACCOUNTS } = require('./ledger.service');
 const youpi = require('./youpi.client');
@@ -14,12 +15,14 @@ function enabled() {
 }
 
 function dto(payment) {
+  const amountPaise = payment.amountPaise ?? toPaise(payment.amount);
   return {
     _id: payment._id,
     orderId: payment.gatewayOrderId,
     gatewayOrderId: payment.gatewayOrderId,
     gatewayPaymentId: payment.youpiPaymentId,
-    amount: payment.amount,
+    amount: fromPaise(amountPaise),
+    amountPaise,
     currency: payment.currency || 'INR',
     purpose: payment.purpose,
     method: payment.method,
@@ -47,13 +50,13 @@ function mapGatewayStatus(status) {
 }
 
 function paise(value) {
-  return Math.round(Number(value) * 100);
+  return toPaise(value);
 }
 
 function assertAmount(payment, payload) {
-  const expected = payment.expectedAmountPaise || paise(payment.amount);
+  const expected = payment.expectedAmountPaise ?? payment.amountPaise ?? toPaise(payment.amount);
   const received = payload.amountPaise != null ? Number(payload.amountPaise) : paise(payload.amount);
-  if (received !== expected) throw Object.assign(new Error('Payment amount mismatch'), { status: 409, code: 'AMOUNT_MISMATCH' });
+  if (!Number.isSafeInteger(received) || received !== expected) throw Object.assign(new Error('Payment amount mismatch'), { status: 409, code: 'AMOUNT_MISMATCH' });
   if (payload.currency && payload.currency !== (payment.currency || 'INR')) throw Object.assign(new Error('Payment currency mismatch'), { status: 409, code: 'CURRENCY_MISMATCH' });
   if (payment.youpiPaymentId && payload.paymentId && payload.paymentId !== payment.youpiPaymentId) throw Object.assign(new Error('Payment ID mismatch'), { status: 409, code: 'PAYMENT_ID_MISMATCH' });
 }
@@ -64,23 +67,23 @@ async function createOrder(userId, { bookingId, amount, purpose }) {
   if (!user) throw Object.assign(new Error('User not found'), { status: 404, code: 'NOT_FOUND' });
 
   let booking = null;
-  let paymentPurpose = purpose === 'wallet_topup' ? 'wallet_topup' : 'booking';
-  let paymentAmount = Number(amount);
+  const paymentPurpose = purpose === 'wallet_topup' ? 'wallet_topup' : 'booking';
+  let paymentPaise;
   if (paymentPurpose === 'booking') {
     if (!bookingId) throw Object.assign(new Error('Booking is required'), { status: 400, code: 'BAD_REQUEST' });
     booking = await Booking.findById(bookingId);
     if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
     if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
     if (booking.status !== 'hold' || !booking.holdExpiresAt || booking.holdExpiresAt < new Date()) throw Object.assign(new Error('Hold expired'), { status: 400, code: 'HOLD_EXPIRED' });
-    paymentAmount = booking.totalAmount;
+    paymentPaise = valuePaise(booking, 'totalAmount');
     const existing = await Payment.findOne({ bookingId, gateway: 'youpi', purpose: 'booking', lifecycleStatus: { $in: ['CREATED', 'PENDING', 'OBSERVED'] } });
     if (existing?.metadata?.checkoutUrl) return dto(existing);
   } else {
-    paymentAmount = RUPEE(paymentAmount);
-    if (!Number.isFinite(paymentAmount) || paymentAmount < config.youpi.topupMin || paymentAmount > config.youpi.topupMax) {
-      throw Object.assign(new Error(`Top-up must be between ₹${config.youpi.topupMin} and ₹${config.youpi.topupMax}`), { status: 400, code: 'BAD_AMOUNT' });
+    paymentPaise = toPaise(amount);
+    if (paymentPaise < config.youpi.topupMinPaise || paymentPaise > config.youpi.topupMaxPaise) {
+      throw Object.assign(new Error(`Top-up must be between ₹${fromPaise(config.youpi.topupMinPaise)} and ₹${fromPaise(config.youpi.topupMaxPaise)}`), { status: 400, code: 'BAD_AMOUNT' });
     }
-    const existing = await Payment.findOne({ userId, gateway: 'youpi', purpose: 'wallet_topup', amount: paymentAmount, lifecycleStatus: { $in: ['CREATED', 'PENDING', 'OBSERVED'] } });
+    const existing = await Payment.findOne({ userId, gateway: 'youpi', purpose: 'wallet_topup', amountPaise: paymentPaise, lifecycleStatus: { $in: ['CREATED', 'PENDING', 'OBSERVED'] } });
     if (existing?.metadata?.checkoutUrl) return dto(existing);
   }
 
@@ -91,8 +94,9 @@ async function createOrder(userId, { bookingId, amount, purpose }) {
     method: 'youpi',
     gateway: 'youpi',
     purpose: paymentPurpose,
-    amount: paymentAmount,
-    expectedAmountPaise: paise(paymentAmount),
+    amount: fromPaise(paymentPaise),
+    amountPaise: paymentPaise,
+    expectedAmountPaise: paymentPaise,
     currency: 'INR',
     status: 'created',
     lifecycleStatus: 'CREATED',
@@ -104,7 +108,7 @@ async function createOrder(userId, { bookingId, amount, purpose }) {
   try {
     const session = await youpi.createPayment({
       orderId,
-      amount: paymentAmount.toFixed(2),
+      amount: fromPaise(paymentPaise).toFixed(2),
       currency: 'INR',
       customer: { name: user.name, phoneNumber: user.phone, email: user.email || undefined },
       description: booking ? 'SpotEarn parking booking' : 'SpotEarn wallet top-up',
@@ -191,11 +195,16 @@ async function reconcilePayment(payment, payload) {
         current.metadata = { ...(current.metadata || {}), refundRequired: true };
         outcome.late = true;
       } else if (current.purpose === 'wallet_topup') {
-        await User.updateOne({ _id: current.userId }, { $inc: { walletBalance: current.amount } }, { session });
+        const amountPaise = valuePaise(current, 'amount');
+        await User.updateOne(
+          { _id: current.userId },
+          { $inc: { walletBalancePaise: amountPaise, walletBalance: fromPaise(amountPaise) } },
+          { session }
+        );
         current.status = 'released';
         await postTransaction(`wallet-topup:${current._id}`, [
-          { account: ACCOUNTS.paymentClearing, debit: current.amount, paymentId: current._id },
-          { account: ACCOUNTS.userWallet, credit: current.amount, paymentId: current._id },
+          { account: ACCOUNTS.paymentClearing, debitPaise: amountPaise, paymentId: current._id },
+          { account: ACCOUNTS.userWallet, creditPaise: amountPaise, paymentId: current._id },
         ], { event: 'wallet_topup' }, session);
         outcome.wallet = current;
       } else {
@@ -224,8 +233,9 @@ async function reconcilePayment(payment, payload) {
 
   if (outcome.duplicate) return { duplicate: true };
   if (outcome.wallet) {
-    emitToUser(outcome.wallet.userId, 'wallet_updated', { walletBalance: (await User.findById(outcome.wallet.userId)).walletBalance });
-    notify(outcome.wallet.userId, { type: 'wallet_topup', title: 'Wallet topped up', body: `₹${outcome.wallet.amount} added to your wallet.` });
+    const wallet = await User.findById(outcome.wallet.userId);
+    emitToUser(outcome.wallet.userId, 'wallet_updated', { walletBalance: fromPaise(valuePaise(wallet, 'walletBalance')) });
+    notify(outcome.wallet.userId, { type: 'wallet_topup', title: 'Wallet topped up', body: `₹${fromPaise(valuePaise(outcome.wallet, 'amount'))} added to your wallet.` });
   }
   if (outcome.booking) {
     const populated = await Booking.findById(outcome.booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');

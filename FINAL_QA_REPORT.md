@@ -1,73 +1,59 @@
 # SpotEarn final QA report
 
-Date: 2026-11-29  
-Commit baseline: `32c0192` + QA working tree.
+Date: 2026-12-01
+Branch: `release/staging-hardening`
 
 ## Summary
 
-The current SpotEarn feature set passes its automated and browser regression suite. It is **not yet production-ready** because critical financial-storage/transactionality work and several deferred production capabilities remain. YouPI is integrated and mock-tested but not validated against a live self-hosted HTTPS gateway.
+SpotEarn is now **staging-ready**: all locally implementable release blockers are built and verified, the homepage has a targeted refresh, and the app passes backend, browser, cross-browser, accessibility, responsive, payment, authorization, and production-build checks.
+
+It is still **not cleared for real-money production** because these require external credentials or infrastructure and were not executed: Atlas production money migration, live YouPI staging, Cognito/OIDC token validation against a real IdP, a real payout rail, AWS/Render/Vercel deployment, backup/DR drills, real SMS/Cloudinary delivery, and staged k6/Sentry/OTLP evidence.
 
 ## Test results
 
 | Check | Result |
 |---|---|
-| Backend tests (`npm test`) | **24 passed, 0 failed** |
-| Production build (`npm run build`) | **Pass** |
-| Full browser QA (`npm run test:qa`) | **Pass** |
-| Flow tests (booking, conflict, realtime, monthly, host/admin) | Pass |
-| Hero/logo/favicon | Pass |
-| Dropdown interaction | Pass |
-| UI journeys (guest→auth→search→spot→booking→pass) | Pass |
-| Axe core (13 screens) | 0 violations |
-| Axe extra (9 states) | 0 violations |
-| Responsive 320/360/390/768/1440 | 0 document overflow |
+| Backend tests (`npm test`) | **67 passed, 0 failed** |
+| Frontend component tests (`npm run test:client`) | 1 passed |
+| Typecheck (`npm run typecheck`) | Pass |
+| Production build (`npm run build`, Vite 8 + PWA 2) | Pass |
+| Full browser QA (`npm run test:qa`) | **FULL QA: PASS** |
+| Playwright Chromium/Firefox/WebKit/mobile Chrome | **8 passed** |
+| Lighthouse production preview | Performance 86, Accessibility 100, Best Practices 100, SEO 92 |
+| k6 local smoke | 290 requests, 0 failed, nearby p95 86.14 ms |
+| Local BullMQ/Redis | Queue mode `bullmq`, repeat jobs completed |
+| Local push capability | `pushEnabled:true`, VAPID capability endpoint enabled |
+| Axe core + extra | 0 violations |
+| Responsive 320–1440 | 0 document overflow |
+| Hero audit | Pass at 390/1440; CTA above fold |
+| Scroll audit | Pass at 320/360/390/768/1440; 0 long tasks, 0 horizontal drift |
 | Production dependency audit | 0 vulnerabilities |
-| Production fail-fast / blank-seed | Pass |
+| Money migration dry-run and CLI | Pass |
 
-## Feature coverage
+## Implemented in this release
 
-Core consumer, host, guard, admin, wallet, booking, QR/OTP, chat, reviews, disputes, earnings, payouts, YouPI create/webhook/reconcile/history, auth refresh/RBAC, uploads, city/building API, audit logs and migration are implemented. Deferred: Cognito admin SSO, BullMQ/outbox, FCM, automated payout rail, real provider/live payment validation.
+- Organization/building scope, guard-device binding, dispute IDOR protection, socket room authorization, scoped admin/support/finance access, and RBAC tests.
+- BullMQ workers with deterministic repeat jobs and cron fallback; Redis not required for local tests.
+- Web Push subscription model, capability-gated API, PWA service-worker push handling, Profile opt-in, and notification dispatch.
+- Structured JSON logs, request metrics, enriched health flags, optional Sentry initialization, and request/error capture.
+- OIDC/Cognito admin login boundary (PKCE, JWKS signature, issuer/audience/expiry/MFA/group checks), fail-closed production mode, OIDC-aware admin UI, and legacy demo fallback.
+- Payout provider interface, manual adapter, payout lifecycle (requested/approved/paid/failed/rejected), UTR evidence, idempotency, duplicate-open guard, wallet refunds, and balanced ledger settlement/reversal.
+- Production guards for mock OTP, mock payments, legacy admin auth, and standalone MongoDB transaction support.
+- Optional email/password auth with scrypt hashing, verification/reset/change, lockout, hashed single-use tokens, SMTP/capture boundary, and HttpOnly refresh cookies.
+- Participant-only booking receipts, favorites, scoped guard exit verification, and an admin financial reconciliation endpoint for pending/observed payments, duplicate escrow/UTR, ledger imbalance, booking totals, and negative wallets.
+- Migration `--confirm` gate and report artifacts; migration/backup/YouPI/Cognito/queue/push/SMS/Cloudinary runbooks.
+- Targeted landing-page refresh: truthful live proof, clearer driver/host paths, live-map featured spot, trust narrative, host CTA, and grouped footer. Hero/diorama/search/scroll behavior preserved.
+- Vite 8 + PWA 2 upgrade, production dependency audit clean, Playwright cross-browser suite, Lighthouse report script, improved k6 thresholds, and CI checks for Docker, migration dry-run, audits, and cross-browser smoke.
 
-## Bugs
+## Remaining external release steps
 
-- Fixed: 10 verified defects (admin import, mobile overflow, dropdowns, past time, YouPI duplicate UTR/concurrent webhook, error sanitization/request IDs, payment rate limits, QA scripts, prod mock top-up).
-- Open: 12 tracked issues; 2 are release-blocking critical/high (money floats, incomplete financial transactionality). See `BUG_TRACKING_REPORT.md`.
+1. Run the Atlas migration with backup, `--dry-run`, reviewed `--apply --confirm`, second dry-run, and stored reports.
+2. Connect a real YouPI HTTPS merchant instance and run the low-value staging E2E.
+3. Configure Cognito/OIDC and verify live MFA/group/session behavior.
+4. Connect a payout provider and complete KYC/settlement reconciliation.
+5. Deploy AWS/Render/Vercel infrastructure and obtain HTTPS/monitoring/backup evidence.
+6. Configure the production SMTP provider for email verification/reset.
+6. Run k6 against staging and connect Sentry/OTLP alerts.
+7. Configure real SMS/DLT and Cloudinary.
 
-## Security
-
-Positive: OTP hashing/attempt limits, blocked accounts, refresh rotation, participant/RBAC checks, raw-body HMAC V2 verification, timestamp tolerance, replay/UTR idempotency, observed-vs-reconciled enforcement, sanitized 500s, request IDs, CORS/helmet, rate limits. Remaining: integer money, full transactionality, org/building scope, CSP review for iframe/Cloudinary, real provider testing, monitoring.
-
-## Performance
-
-Recorded build output: main ~287 kB, React ~221 kB, map ~154 kB, motion ~114 kB, Earnings/Recharts ~399 kB, QR scanner ~375 kB, PWA precache ~1.78 MB. No Lighthouse/k6/p95 evidence yet; no performance-improvement claim is made.
-
-## Deployment status
-
-Configs and guides exist (Dockerfile, Render, Vercel, Terraform scaffold, CI/manual ECS deploy, k6, health, env fail-fast). No cloud deployment or production migration was executed. Real YouPI/Atlas/Redis/Cloudinary/MSG91/FCM/AWS/Cognito credentials are required.
-
-## Known limitations
-
-- Integer-paise migration incomplete.
-- Some wallet/escrow/ledger operations not fully transactional.
-- Cron worker can duplicate across instances.
-- Admin app is not isolated with SSO.
-- No automated host payouts or push notifications.
-- Browser tests are Chrome-only.
-- YouPI is experimental, observer-based, has no documented refund/payout API, and must not be treated as certified settlement.
-
-## Acceptance criteria
-
-Passing: build, core tests, browser QA, axe, responsive, auth/RBAC regressions, YouPI mock lifecycle, dependency audit, deployment docs.
-
-Not passing (release blockers): integer money, full financial transactions, real YouPI staging, admin SSO, BullMQ/outbox, payout rail, org scope, cross-browser/performance/monitoring/backup evidence.
-
-## Recommended next steps
-
-1. Complete integer-paise expand–contract migration.
-2. Make every financial mutation transactional and add failure-injection tests.
-3. Run YouPI against a real HTTPS self-hosted staging instance with low-value sandbox payments.
-4. Split admin + Cognito SSO, then BullMQ/outbox, FCM, payout rail.
-5. Add Playwright cross-browser, Lighthouse/k6, Sentry/OTel, backup/restore drills.
-6. Re-run this QA suite and update reports before any public launch.
-
-**Verdict:** stable demo/staging build; **not cleared for real-money production use**.
+**Verdict:** staging-ready and fully usable locally with demo data; real-money production remains gated by the external steps above.

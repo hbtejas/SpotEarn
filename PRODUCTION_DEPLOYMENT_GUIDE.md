@@ -5,7 +5,7 @@ This guide prepares deployment but does not authorize or perform production data
 ## Prerequisites
 
 - Node.js 20+, npm 10+
-- MongoDB Atlas database (production persistence)
+- MongoDB Atlas replica set or sharded cluster with transactions enabled (required for financial writes)
 - Optional Redis (`REDIS_URL`) for distributed locks/socket adapter
 - Self-hosted YouPI-PG payment API + checkout portal behind HTTPS with merchant ID/public key/webhook secret
 - Optional Cloudinary, MSG91/Twilio, Sentry/OTel
@@ -47,12 +47,43 @@ YOUPI_MERCHANT_KEY=...
 YOUPI_WEBHOOK_SECRET=...
 SEED_DEMO=false
 RUN_JOBS=true
+QUEUE_MODE=auto
 DEMO_VIEWERS=false
+# Integer monetary rules (defaults shown).
+PLATFORM_COMMISSION_BPS=1200
+GST_BPS=1800
+OVERSTAY_UNIT_PAISE=5000
+PAYOUT_MIN_PAISE=10000
+PAYOUT_PROVIDER=manual
+# Production auth/payment guards. Do not enable the demo overrides in production.
+ALLOW_MOCK_OTP=false
+ALLOW_MOCK_PAYMENTS=false
+ALLOW_LEGACY_ADMIN_AUTH=false
+EMAIL_PROVIDER=smtp
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=...
+SMTP_PASS=...
+SMTP_FROM=SpotEarn <no-reply@example.com>
+ADMIN_AUTH_MODE=oidc
+OIDC_ISSUER=https://your-domain.auth.region.amazoncognito.com
+OIDC_AUDIENCE=...
+OIDC_JWKS_URI=https://...
+OIDC_CLIENT_ID=...
+OIDC_CLIENT_SECRET=...
+OIDC_GROUPS_CLAIM=cognito:groups
+OIDC_REQUIRED_AMR=mfa
+ADMIN_REDIRECT_URI=https://api.example.com/api/admin/auth/callback
+ADMIN_SESSION_SECRET=...
+WEB_PUSH_PUBLIC_KEY=...
+WEB_PUSH_PRIVATE_KEY=...
+WEB_PUSH_SUBJECT=mailto:ops@example.com
 ```
 
 Optional: `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET`, `MSG91_AUTH_KEY/TEMPLATE_ID` or Twilio, `SENTRY_DSN`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `ACCESS_TOKEN_TTL=15m`, `REFRESH_TOKEN_TTL_DAYS=30`.
 
-Production startup fails fast if Mongo, JWT, or client origin is invalid. `/api/health` returns 503 when the DB is down.
+Production startup fails fast if Mongo, JWT, or client origin is invalid. MongoDB must support transactions; production startup rejects a standalone deployment. `/api/health` returns 503 when the DB is down or transactions are unavailable and reports `transactions:true` when ready.
 
 ## YouPI-PG setup
 
@@ -66,14 +97,18 @@ Production startup fails fast if Mongo, JWT, or client origin is invalid. `/api/
 
 ## Database/migrations
 
-- Atlas: use a dedicated database/user, TLS, IP/VPC access, backups.
-- Start once to create indexes, or run the normalization migration:
+- Atlas: use a dedicated database/user, TLS, IP/VPC access, backups, and a replica set/sharded cluster so transactions work.
+- Start once to create indexes, then run the normalization and money migrations:
 
 ```bash
 npm run migrate:normalize --workspace server
+npm run migrate:money --workspace server -- --dry-run
+npm run migrate:money --workspace server -- --apply --confirm --report=migration-reports/apply.json
+npm run migrate:money --workspace server -- --dry-run
 ```
 
-- Migration is idempotent and additive; back up first. Do not run destructive migrations against production without authorization.
+- `migrate:money` defaults to a dry run, backfills missing paise fields, verifies rupee/paise agreement, checks booking totals and ledger balance, and reports duplicate escrow payments. Applying requires `--confirm` and is idempotent; the final dry run must report no pending patches or mismatches.
+- Back up first and retain the migration report. Do not run destructive migrations against production without authorization. Follow `docs/runbooks/OPERATIONS.md` for Atlas, backup/DR, YouPI, Cognito, queue, push, SMS, and Cloudinary steps.
 - Existing Razorpay-era payments remain readable but Razorpay is no longer an active provider.
 
 ## Render (demo/staging)
@@ -81,7 +116,7 @@ npm run migrate:normalize --workspace server
 1. Deploy with `render.yaml` (root `server`).
 2. Set `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`; keep `SEED_DEMO=true` only for demo.
 3. Keep `YOUPI_ENABLED=false` until gateway credentials are ready.
-4. Verify `/api/health` is 200 and `memoryMode:false`.
+4. Verify `/api/health` is 200, `memoryMode:false`, and `transactions:true`.
 5. Deploy `client/` to Vercel with `VITE_API_URL` and `VITE_SOCKET_URL`.
 
 ## Vercel
@@ -125,7 +160,7 @@ npm run test:qa
 node scripts/release-check.mjs
 ```
 
-`test:qa` starts both services and runs API/realtime/monthly/host-admin/hero/dropdown/UI/axe/responsive checks. Set `CHROME_PATH` if Chrome is not in a standard location.
+`test:qa` starts both services and runs API/realtime/monthly/host-admin/hero/scroll/dropdown/UI/axe/responsive checks. Set `CHROME_PATH` if Chrome is not in a standard location.
 
 ## Deployment order
 
