@@ -67,4 +67,6 @@ test('reconciliation reports booking, ledger, wallet, and pending-payment except
   assert.equal(response.body.ok, false);
   const support = await makeUser({ role: 'support' });
   assert.equal((await request(app).get('/api/admin/finance/reconciliation').set(auth(support))).status, 403);
+  assert.equal((await request(app).get('/api/admin/finance/risk').set(auth(admin))).status, 200);
+  assert.equal((await request(app).get('/api/admin/finance/risk').set(auth(support))).status, 403);
 });

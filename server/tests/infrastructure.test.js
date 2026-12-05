@@ -6,6 +6,7 @@ const { app } = require('../src/index');
 const { resolveJobScheduler } = require('../src/queue/mode');
 const { snapshot, increment } = require('../src/logging');
 const push = require('../src/services/push.service');
+const { sanitize } = require('../src/middleware/sanitize');
 
 beforeEach(async () => { await setup(); });
 after(async () => { await close(); });
@@ -25,6 +26,10 @@ test('web push is capability-gated without VAPID keys', async () => {
     .send({ endpoint: 'https://push.example.test/subscription', keys: { p256dh: 'p256dh-key-value-long', auth: 'auth-secret-value' } });
   assert.equal(response.status, 503);
   assert.equal(await request(app).get('/api/push/capabilities').expect(200).then((r) => r.body.enabled), false);
+});
+
+test('Mongo operator and dotted keys are stripped recursively', () => {
+  assert.deepEqual(sanitize({ phone: { $gt: '' }, profile: { 'a.b': 1, name: 'ok' }, list: [{ $ne: 1, keep: true }] }), { phone: {}, profile: { name: 'ok' }, list: [{ keep: true }] });
 });
 
 test('health exposes operational mode flags and structured counters', async () => {

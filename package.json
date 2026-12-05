@@ -14,6 +14,7 @@
     "build": "npm run build --workspace server && npm run build --workspace client",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
     "test": "npm run test --workspace server",
+    "test:client": "npm run test --workspace client",
     "seed": "npm run seed --workspace server",
     "start": "npm run start --workspace server",
     "test:qa": "node scripts/qa-final.mjs",

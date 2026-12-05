@@ -51,10 +51,13 @@
 - Authenticated favorites with approved-spot-only enforcement.
 - Saved-search alerts with idempotent matching, push/in-app notifications, search-page save action, and profile management.
 - Admin payout reconciliation panel and profile favorites/saved-search management.
+- Recursive Mongo operator/dotted-key sanitization and explainable admin risk signals.
+- Vitest/React Testing Library component-test foundation with a favorite-button test.
 
 ## Reproduction evidence
 
-- `npm test`: **65 pass, 0 fail**.
+- `npm test`: **67 pass, 0 fail**.
+- `npm run test:client`: **1 pass** (React component test).
 - `npm run test:qa`: **FULL QA: PASS** (flows, hero, scroll, realtime, failure, monthly, host/admin, axe, responsive, release config).
 - `npx playwright test`: **8/8 pass** (Chromium, Firefox, WebKit, mobile Chrome).
 - Production Lighthouse: Performance 86, Accessibility 100, Best Practices 100, SEO 92.

@@ -38,6 +38,7 @@ export default function AdminPage() {
   const liveQ = useQuery({ queryKey: ['admin-live'], queryFn: async () => (await api.get('/admin/bookings/live')).data, enabled: isAdmin && tab === 'overview', refetchInterval: 15000 });
   const payoutsQ = useQuery({ queryKey: ['admin-payouts'], queryFn: async () => (await api.get('/admin/payouts')).data, enabled: canManagePayouts && tab === 'payouts' });
   const reconciliationQ = useQuery({ queryKey: ['admin-reconciliation'], queryFn: async () => (await api.get('/admin/finance/reconciliation')).data, enabled: canManagePayouts && tab === 'payouts' });
+  const riskQ = useQuery({ queryKey: ['admin-risk'], queryFn: async () => (await api.get('/admin/finance/risk')).data, enabled: canManagePayouts && tab === 'payouts' });
 
   if (!me && !oidcMode) return <Navigate to="/auth" replace />;
   if (!isAdmin) {
@@ -210,6 +211,23 @@ export default function AdminPage() {
                 </div>
               )}
             </Card>
+            {riskQ.data && (
+              <Card className="p-4">
+                <p className="font-display text-[13px] font-bold">Risk signals</p>
+                <p className="mt-1 text-[11px] text-ink-2">Explainable signals for human review, not automatic blocking.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {Object.entries(riskQ.data.checks || {}).map(([key, value]) => (
+                    <div key={key} className="rounded-xl border border-line-soft p-2.5"><p className="text-[9px] font-bold uppercase tracking-[0.08em] text-ink-2">{key.replace(/([A-Z])/g, ' $1')}</p><p className={`mt-1 font-display text-lg font-bold ${Number(value) ? 'text-red-700' : ''}`}>{String(value)}</p></div>
+                  ))}
+                </div>
+                {(riskQ.data.frequentCancellations || []).length > 0 && (
+                  <div className="mt-3"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">Frequent cancellations</p>{riskQ.data.frequentCancellations.map((item: any) => <p key={String(item._id)} className="mt-1 text-[11px]">{item.name || item.phone || String(item._id)} · {item.count} cancellations</p>)}</div>
+                )}
+                {(riskQ.data.refundHeavyUsers || []).length > 0 && (
+                  <div className="mt-3"><p className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-2">Refund-heavy accounts</p>{riskQ.data.refundHeavyUsers.map((item: any) => <p key={String(item._id)} className="mt-1 text-[11px]">{item.name || item.phone || String(item._id)} · {item.count} refunds · {INR(item.amountPaise / 100)}</p>)}</div>
+                )}
+              </Card>
+            )}
             {payoutsQ.isLoading && <div className="flex justify-center py-10"><Spinner /></div>}
             {(payoutsQ.data?.payouts || []).length === 0 && !payoutsQ.isLoading && <Card className="p-6 text-center text-sm text-muted">No payout requests.</Card>}
             {(payoutsQ.data?.payouts || []).map((p: any) => (

@@ -80,7 +80,7 @@ Remaining review items:
 
 ## Verification
 
-- Backend: 66 tests pass (auth, cookies, receipts, exit, reconciliation, favorites, saved-search alerts included).
+- Backend: 67 tests pass plus 1 React component test (auth, cookies, receipts, exit, reconciliation, favorites, saved-search alerts, sanitizer, risk signals included).
 - Typecheck and production build pass.
 - Full browser QA, axe, responsive, hero, scroll, cross-browser, Lighthouse and money migration remain required before final release; run the commands in the continuation plan.
 - Do not mark production-ready until the external blockers above are completed and evidenced.

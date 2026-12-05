@@ -44,6 +44,9 @@ jobs:
       - name: Unit, API, and socket tests
         run: npm test
 
+      - name: Frontend component tests
+        run: npm run test:client
+
       - name: Build server image
         run: docker build -t spotearn-ci server
 

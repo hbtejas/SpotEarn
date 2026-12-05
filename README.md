@@ -155,7 +155,7 @@ npm run test:load:smoke   # local k6 smoke; p95 threshold
 npm run test:load         # full k6 profile against staging
 ```
 
-`npm test` runs pricing, money, infrastructure, API/integration, payout, authorization/RBAC, admin-auth, Socket.io, migration, and YouPI tests.
+`npm test` runs pricing, money, infrastructure, API/integration, payout, authorization/RBAC, admin-auth, Socket.io, migration, and YouPI tests. `npm run test:client` runs Vitest/React Testing Library component tests.
 
 ### Continuous integration
 

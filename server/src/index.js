@@ -9,6 +9,7 @@ const helmet = require('helmet');
 const cors = require('cors');
 const { connect, close, transactionsSupported } = require('./db');
 const { closeRedis } = require('./redis');
+const { sanitizeRequest } = require('./middleware/sanitize');
 const { log, requestLogger, captureError, initObservability, snapshot } = require('./logging');
 const { User, Spot } = require('./models');
 const { seed } = require('./seed');
@@ -43,6 +44,7 @@ const allowedOrigins = config.clientOrigin.split(',').map((origin) => origin.tri
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '12mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true }));
+app.use(sanitizeRequest);
 
 app.use('/api', rateLimit({ windowMs: 60 * 1000, max: Number(process.env.API_RATE_LIMIT || 600), standardHeaders: true, legacyHeaders: false, skip: (req) => req.path === '/health' }));
 
