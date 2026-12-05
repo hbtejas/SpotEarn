@@ -20,12 +20,36 @@ services:
         sync: false
       - key: RUN_JOBS
         value: "true"
+      - key: QUEUE_MODE
+        value: "auto"
+      - key: REDIS_URL
+        sync: false
       - key: DEMO_VIEWERS
         value: "false"
       - key: SEED_DEMO
         value: "true"
+      - key: OTP_PROVIDER
+        value: "mock"
+      - key: ALLOW_MOCK_OTP
+        value: "true"
+      - key: ALLOW_MOCK_PAYMENTS
+        value: "true"
+      - key: ADMIN_AUTH_MODE
+        value: "legacy"
+      - key: ALLOW_LEGACY_ADMIN_AUTH
+        value: "true"
       - key: MOCK_OTP
         value: "123456"
+      - key: PAYOUT_PROVIDER
+        value: "manual"
+      - key: WEB_PUSH_PUBLIC_KEY
+        sync: false
+      - key: WEB_PUSH_PRIVATE_KEY
+        sync: false
+      - key: WEB_PUSH_SUBJECT
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
       - key: YOUPI_ENABLED
         value: "false"
       - key: YOUPI_MOCK

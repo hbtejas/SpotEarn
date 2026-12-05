@@ -3,11 +3,15 @@ const { z } = require('zod');
 const { Spot, Booking, Review, City, Locality, Building } = require('../models');
 const { auth } = require('./auth');
 const { moneyBreakdown, haversine, RUPEE, escapeRegex, maskPhone } = require('../utils');
+const { toPaise } = require('../money');
+const { notifyMatchingSavedSearches } = require('../services/saved-search.service');
 const { emitSpot } = require('../realtime');
+const { requirePermission } = require('../permissions');
+const { attachScope, canAccessSpot, spotScopeFilter } = require('../middleware/scope');
 
 const ACTIVE = ['hold', 'confirmed', 'checkedIn'];
 
-async function ensureGeoRefs({ hostId, city, locality, buildingName, address, lat, lng, capacity, autoSchedule, status }) {
+async function ensureGeoRefs({ hostId, city, locality, buildingName, address, lat, lng, capacity, autoSchedule, status, organizationId }) {
   const cityName = String(city || 'Bengaluru').trim();
   let cityDoc = await City.findOne({ name: cityName });
   if (!cityDoc) cityDoc = await City.create({ name: cityName, timezone: 'Asia/Kolkata', isActive: true });
@@ -22,7 +26,7 @@ async function ensureGeoRefs({ hostId, city, locality, buildingName, address, la
     { cityId: cityDoc._id, hostId, name: resolvedBuilding },
     {
       $set: { address, location: { type: 'Point', coordinates: [lng, lat] }, lat, lng, status, autoSchedule: autoSchedule || undefined },
-      $setOnInsert: { cityId: cityDoc._id, localityId: localityDoc._id, hostId, name: resolvedBuilding },
+      $setOnInsert: { cityId: cityDoc._id, localityId: localityDoc._id, hostId, name: resolvedBuilding, ...(organizationId ? { organizationId } : {}) },
     },
     { upsert: true, new: true }
   );
@@ -151,7 +155,7 @@ const spotSchema = z.object({
   autoSchedule: z.object({ start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/), days: z.array(z.number().min(0).max(6)).min(1) }).optional(),
 });
 
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, requirePermission('spots:manage'), attachScope, async (req, res) => {
   const parsed = spotSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
   const data = parsed.data;
@@ -167,11 +171,13 @@ router.post('/', auth, async (req, res) => {
     capacity: 1,
     autoSchedule: data.autoSchedule,
     status: 'approved',
+    organizationId: req.scope?.organizationId,
   });
   const spot = await Spot.create({
     hostId: req.user.userId,
     ...data,
     ...refs,
+    organizationId: req.scope?.organizationId,
     timezone: 'Asia/Kolkata',
     location: { type: 'Point', coordinates: [data.lng, data.lat] },
     lat: data.lat,
@@ -182,12 +188,15 @@ router.post('/', auth, async (req, res) => {
   res.json(publicSpot(spot));
 });
 
-router.patch('/:id', auth, async (req, res) => {
+router.patch('/:id', auth, requirePermission('spots:manage'), attachScope, async (req, res) => {
   const spot = await Spot.findById(req.params.id);
   if (!spot) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Spot not found' } });
-  if (String(spot.hostId) !== String(req.user.userId) && req.user.role !== 'admin') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
+  if (!canAccessSpot(req, spot)) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
   const allowed = ['title', 'address', 'city', 'locality', 'lat', 'lng', 'photos', 'slotNo', 'buildingName', 'vehicleTypes', 'pricePerHour', 'pricePerDay', 'pricePerMonth', 'amenities', 'gateInstructions', 'societyPermissionPhoto', 'societyRules', 'autoSchedule', 'capacity'];
   for (const k of allowed) if (req.body[k] !== undefined) spot[k] = req.body[k];
+  for (const [rupeeField, paiseField] of [['pricePerHour', 'pricePerHourPaise'], ['pricePerDay', 'pricePerDayPaise'], ['pricePerMonth', 'pricePerMonthPaise']]) {
+    if (req.body[rupeeField] !== undefined) spot[paiseField] = toPaise(req.body[rupeeField], rupeeField);
+  }
   if (req.body.lat !== undefined && req.body.lng !== undefined) spot.location = { type: 'Point', coordinates: [req.body.lng, req.body.lat] };
   await spot.save();
   emitSpot(spot, spot.isListed ? 'spot_listed' : 'spot_unlisted');
@@ -197,20 +206,21 @@ router.patch('/:id', auth, async (req, res) => {
   res.json(publicSpot(spot));
 });
 
-router.patch('/:id/toggle', auth, async (req, res) => {
+router.patch('/:id/toggle', auth, requirePermission('spots:manage'), attachScope, async (req, res) => {
   const spot = await Spot.findById(req.params.id);
   if (!spot) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Spot not found' } });
-  if (String(spot.hostId) !== String(req.user.userId) && req.user.role !== 'admin') return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
+  if (!canAccessSpot(req, spot)) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
   spot.isListed = typeof req.body.isListed === 'boolean' ? req.body.isListed : !spot.isListed;
   spot.manualPaused = !spot.isListed;
   spot.autoHidden = false;
   await spot.save();
   emitSpot(spot, spot.isListed ? 'spot_listed' : 'spot_unlisted');
+  if (spot.isListed && spot.status === 'approved') notifyMatchingSavedSearches(spot).catch((error) => console.error('[saved-search]', error.message));
   res.json(publicSpot(spot));
 });
 
-router.get('/my', auth, async (req, res) => {
-  const spots = await Spot.find({ hostId: req.user.userId }).sort({ createdAt: -1 });
+router.get('/my', auth, attachScope, async (req, res) => {
+  const spots = await Spot.find(spotScopeFilter(req)).sort({ createdAt: -1 });
   const out = [];
   for (const spot of spots) {
     const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
@@ -240,7 +250,7 @@ const bulkSchema = z.object({
   gateInstructions: z.string().optional(),
 });
 
-router.post('/bulk', auth, async (req, res) => {
+router.post('/bulk', auth, requirePermission('spots:manage'), attachScope, async (req, res) => {
   const parsed = bulkSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: parsed.error.issues[0].message } });
   const d = parsed.data;
@@ -255,6 +265,7 @@ router.post('/bulk', auth, async (req, res) => {
     capacity: d.count,
     autoSchedule: { start: d.nightStart, end: d.nightEnd, days: [0, 1, 2, 3, 4, 5, 6] },
     status: 'approved',
+    organizationId: req.scope?.organizationId,
   });
   const spot = await Spot.create({
     hostId: req.user.userId,

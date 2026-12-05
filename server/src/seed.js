@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
-const { User, Spot, Booking, Payment, Review, Payout, Dispute, Otp } = require('./models');
+const { User, Spot, Booking, Payment, Review, Payout, Dispute, Otp, LedgerEntry } = require('./models');
 const { connect, close } = require('./db');
 const { moneyBreakdown, RUPEE } = require('./utils');
+const { toPaise } = require('./money');
 const config = require('./config');
 
 const PHOTOS = {
@@ -15,7 +16,7 @@ const PHOTOS = {
 };
 
 async function clear() {
-  for (const m of [User, Spot, Booking, Payment, Review, Payout, Dispute, Otp]) await m.deleteMany({});
+  for (const m of [User, Spot, Booking, Payment, Review, Payout, Dispute, Otp, LedgerEntry]) await m.deleteMany({});
 }
 
 async function seed() {
@@ -55,7 +56,21 @@ async function seed() {
   spotDefs.forEach((d, i) => {
     d.address = d.address || `${d.locality || 'Central'}, ${d.city}`;
     const host = i < 6 ? hosts[0] : i < 12 ? hosts[0] : hosts[1];
-    spots.push({ ...d, location: { type: 'Point', coordinates: [d.lng, d.lat] }, hostId: host._id, photos: [photoKeys[i % photoKeys.length], PHOTOS.building], status: i === 12 ? 'pending' : 'approved', isListed: i !== 12, rating: RUPEE(4 + Math.random()), reviewCount: Math.floor(Math.random() * 40) + 5, capacity: 1, autoSchedule: { start: '00:00', end: '23:59', days: [0, 1, 2, 3, 4, 5, 6] } });
+    spots.push({
+      ...d,
+      pricePerHourPaise: toPaise(d.pricePerHour, 'pricePerHour'),
+      pricePerDayPaise: d.pricePerDay != null ? toPaise(d.pricePerDay, 'pricePerDay') : undefined,
+      pricePerMonthPaise: d.pricePerMonth != null ? toPaise(d.pricePerMonth, 'pricePerMonth') : undefined,
+      location: { type: 'Point', coordinates: [d.lng, d.lat] },
+      hostId: host._id,
+      photos: [photoKeys[i % photoKeys.length], PHOTOS.building],
+      status: i === 12 ? 'pending' : 'approved',
+      isListed: i !== 12,
+      rating: RUPEE(4 + Math.random()),
+      reviewCount: Math.floor(Math.random() * 40) + 5,
+      capacity: 1,
+      autoSchedule: { start: '00:00', end: '23:59', days: [0, 1, 2, 3, 4, 5, 6] },
+    });
   });
   const createdSpots = await Spot.insertMany(spots);
 
@@ -125,7 +140,7 @@ async function seed() {
   await Payout.create({ hostId: hosts[0]._id, amount: 3000, upiId: 'rahul@upi', status: 'paid', processedAt: new Date(now - 3 * day) });
   await Dispute.create({ bookingId: bookings[1]._id, raisedBy: drivers[0]._id, reason: 'gateDenied', description: 'Guard did not accept the OTP.', status: 'open' });
 
-  await User.findByIdAndUpdate(hosts[0]._id, { walletBalance: 2850 });
+  await User.findByIdAndUpdate(hosts[0]._id, { walletBalance: 2850, walletBalancePaise: toPaise(2850) });
   const agg = await Review.aggregate([{ $group: { _id: '$toId', avg: { $avg: '$rating' }, count: { $sum: 1 } } }]);
   for (const row of agg) {
     await User.findByIdAndUpdate(row._id, { rating: RUPEE(row.avg), reviewCount: row.count });

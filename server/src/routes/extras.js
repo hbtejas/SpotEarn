@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const { auth } = require('./auth');
-const { Notification, Dispute } = require('../models');
+const { Notification, Dispute, Booking } = require('../models');
+const { attachScope, canAccessBooking } = require('../middleware/scope');
 
 router.get('/notifications', auth, async (req, res) => {
   const notifications = await Notification.find({ userId: req.user.userId }).sort({ createdAt: -1 }).limit(50);
@@ -15,9 +16,12 @@ router.patch('/notifications/read', auth, async (req, res) => {
 });
 
 const disputeSchema = z.object({ bookingId: z.string().min(1), reason: z.enum(['overstay', 'wrongSpot', 'gateDenied', 'damage', 'other']), description: z.string().max(1000).optional() });
-router.post('/disputes', auth, async (req, res) => {
+router.post('/disputes', auth, attachScope, async (req, res) => {
   const parsed = disputeSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Select a valid reason' } });
+  const booking = await Booking.findById(parsed.data.bookingId).populate('spotId', 'buildingId organizationId');
+  if (!booking) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Booking not found' } });
+  if (!(await canAccessBooking(req, booking, booking.spotId))) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Not allowed' } });
   const dispute = await Dispute.create({ ...parsed.data, raisedBy: req.user.userId });
   res.json({ dispute });
 });

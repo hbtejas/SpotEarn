@@ -1,21 +1,32 @@
 const { Booking, Spot, Payment, User, SpotLock, Notification, Review } = require('../models');
-const { moneyBreakdown, calcRefund, overstayFee, RUPEE, randomDigits, tokenFor, haversine, timeStr } = require('../utils');
+const { randomDigits, tokenFor, haversine, timeStr, RUPEE } = require('../utils');
+const { calcRefundPaise, fromPaise, moneyBreakdownPaise, overstayFeePaise, toPaise, valuePaise } = require('../money');
 const { emitBooking, emitSpot, emitToUser, notify } = require('../realtime');
 const config = require('../config');
-const crypto = require('crypto');
 const { getRedis, withRedisLock } = require('../redis');
-const { recordConfirmation, recordRelease, recordRefund } = require('./ledger.service');
+const { recordConfirmation, recordRelease, recordRefund, recordExtension, recordOverstay } = require('./ledger.service');
+const { withTransaction } = require('./transaction');
+const { failAt } = require('../testing/faults');
 
-const inProgress = new Map(); // bookingId -> Promise
+const inProgress = new Map();
 
 function activeStatuses() {
   return ['hold', 'confirmed', 'checkedIn'];
 }
 
-async function overlapCount(spotId, start, end, excludeId = null) {
+function walletDelta(paise) {
+  return {
+    walletBalancePaise: paise,
+    walletBalance: (paise < 0 ? -1 : 1) * fromPaise(Math.abs(paise)),
+  };
+}
+
+async function overlapCount(spotId, start, end, excludeId = null, session = null) {
   const q = { spotId, status: { $in: activeStatuses() }, startTime: { $lt: end }, endTime: { $gt: start } };
   if (excludeId) q._id = { $ne: excludeId };
-  return Booking.countDocuments(q);
+  const query = Booking.countDocuments(q);
+  if (session) query.session(session);
+  return query;
 }
 
 async function withSpotLock(spotId, fn) {
@@ -68,10 +79,29 @@ function validateInterval(start, end, spot) {
   }
 }
 
+function quoteFor(spot, type, startTime, endTime) {
+  const hourly = valuePaise(spot, 'pricePerHour');
+  let basePaise;
+  if (type === 'monthly') {
+    const monthly = valuePaise(spot, 'pricePerMonth');
+    if (monthly <= 0) throw Object.assign(new Error('Monthly pass is not available for this spot'), { status: 400, code: 'PRICE_UNAVAILABLE' });
+    basePaise = monthly;
+  } else if (type === 'fullDay') {
+    const daily = valuePaise(spot, 'pricePerDay');
+    if (daily <= 0) throw Object.assign(new Error('Full-day price is not available'), { status: 400, code: 'PRICE_UNAVAILABLE' });
+    basePaise = daily;
+  } else {
+    const hours = Math.max(1, Math.ceil((new Date(endTime) - new Date(startTime)) / 3600000));
+    basePaise = Math.max(hourly, hours * hourly);
+  }
+  return moneyBreakdownPaise(basePaise);
+}
+
 async function createHold(userId, { spotId, startTime, endTime, type, vehicleNumber, autoRenew }) {
   const spot = await Spot.findById(spotId);
   if (!spot || spot.status !== 'approved' || !spot.isListed) throw Object.assign(new Error('Spot unavailable'), { status: 404, code: 'SPOT_UNAVAILABLE' });
   validateInterval(startTime, endTime, spot);
+  const money = quoteFor(spot, type, startTime, endTime);
   const existing = await Booking.findOne({ spotId, driverId: userId, status: 'hold', holdExpiresAt: { $gt: new Date() } });
   if (existing) {
     existing.startTime = startTime;
@@ -80,71 +110,88 @@ async function createHold(userId, { spotId, startTime, endTime, type, vehicleNum
     existing.autoRenew = type === 'monthly' ? !!autoRenew : false;
     existing.holdExpiresAt = new Date(Date.now() + config.holdMinutes * 60 * 1000);
     existing.vehicleNumber = vehicleNumber || existing.vehicleNumber;
+    existing.buildingId = spot.buildingId;
+    existing.organizationId = spot.organizationId;
+    Object.assign(existing, money);
     await existing.save();
-    return existing.populateDetails?.() || existing;
+    return existing;
   }
   return withSpotLock(spotId, async () => {
     const count = await overlapCount(spotId, startTime, endTime);
     if (count >= spot.capacity) throw Object.assign(new Error('Just got booked'), { status: 409, code: 'JUST_BOOKED' });
-    if (type === 'monthly' && !spot.pricePerMonth) throw Object.assign(new Error('Monthly pass is not available for this spot'), { status: 400, code: 'PRICE_UNAVAILABLE' });
-    if (type === 'fullDay' && !spot.pricePerDay) throw Object.assign(new Error('Full-day price is not available'), { status: 400, code: 'PRICE_UNAVAILABLE' });
-    const price = type === 'monthly' ? spot.pricePerMonth : type === 'fullDay' ? spot.pricePerDay : Math.max(spot.pricePerHour, Math.ceil((new Date(endTime) - new Date(startTime)) / 3600000) * spot.pricePerHour);
-    const money = moneyBreakdown(price);
-    const booking = await Booking.create({
+    return Booking.create({
       spotId, driverId: userId, hostId: spot.hostId,
+      buildingId: spot.buildingId, organizationId: spot.organizationId,
       startTime, endTime, type,
       autoRenew: type === 'monthly' ? !!autoRenew : false,
       ...money,
       holdExpiresAt: new Date(Date.now() + config.holdMinutes * 60 * 1000),
       vehicleNumber,
     });
-    return booking;
   });
 }
 
-async function confirmBooking(userId, bookingId, { method = 'wallet', simulate }) {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
-  if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
-  if (booking.status !== 'hold' || booking.holdExpiresAt < new Date()) throw Object.assign(new Error('Hold expired'), { status: 400, code: 'HOLD_EXPIRED' });
+async function confirmBooking(userId, bookingId, { method = 'wallet', simulate } = {}) {
+  const outcome = await withTransaction(async (session) => {
+    const booking = await Booking.findById(bookingId).session(session);
+    if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
+    if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
 
-  const paymentExists = await Payment.findOne({ bookingId, status: { $in: ['escrow', 'released'] } });
-  if (paymentExists) return { booking, payment: paymentExists };
+    const existing = await Payment.findOne({ bookingId, status: { $in: ['escrow', 'released'] } }).sort({ createdAt: -1 }).session(session);
+    if (existing) return { booking, payment: existing, duplicate: true };
 
-  if (simulate === 'failure') throw Object.assign(new Error('Payment failed (simulated)'), { status: 402, code: 'PAYMENT_FAILED' });
+    if (booking.status !== 'hold' || booking.holdExpiresAt < new Date()) throw Object.assign(new Error('Hold expired'), { status: 400, code: 'HOLD_EXPIRED' });
+    if (simulate === 'failure') throw Object.assign(new Error('Payment failed (simulated)'), { status: 402, code: 'PAYMENT_FAILED' });
 
-  if (method === 'wallet') {
-    const driver = await User.findById(userId);
-    if (driver.walletBalance < booking.totalAmount) throw Object.assign(new Error('Insufficient wallet balance'), { status: 402, code: 'INSUFFICIENT_FUNDS' });
-    await User.findByIdAndUpdate(userId, { $inc: { walletBalance: -booking.totalAmount } });
-  }
+    const totalPaise = valuePaise(booking, 'totalAmount');
+    const qrToken = booking.qrToken || tokenFor();
+    const gateOtp = booking.gateOtp || randomDigits(4);
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: 'hold', holdExpiresAt: { $gt: new Date() } },
+      { $set: { status: 'confirmed', qrToken, gateOtp } },
+      { new: true, session }
+    );
+    if (!claimed) throw Object.assign(new Error('Hold expired'), { status: 400, code: 'HOLD_EXPIRED' });
 
-  const payment = await Payment.create({
-    bookingId: booking._id,
-    userId,
-    method,
-    amount: booking.totalAmount,
-    status: 'escrow',
-    meta: simulate ? { simulate } : {},
+    if (method === 'wallet') {
+      const driver = await User.findOneAndUpdate(
+        { _id: userId, walletBalancePaise: { $gte: totalPaise } },
+        { $inc: walletDelta(-totalPaise) },
+        { new: true, session }
+      );
+      if (!driver) throw Object.assign(new Error('Insufficient wallet balance'), { status: 402, code: 'INSUFFICIENT_FUNDS' });
+    }
+    failAt('confirm:wallet');
+
+    const [payment] = await Payment.create([{
+      bookingId: claimed._id,
+      userId,
+      method,
+      amount: fromPaise(totalPaise),
+      amountPaise: totalPaise,
+      expectedAmountPaise: totalPaise,
+      status: 'escrow',
+      meta: simulate ? { simulate } : {},
+    }], { session });
+    failAt('confirm:payment');
+
+    claimed.paymentId = payment._id;
+    await claimed.save({ session });
+    await recordConfirmation(claimed, payment._id, session);
+    failAt('confirm:ledger');
+    return { booking: claimed, payment, duplicate: false };
   });
 
-  booking.status = 'confirmed';
-  booking.qrToken = booking.qrToken || tokenFor();
-  booking.gateOtp = booking.gateOtp || randomDigits(4);
-  booking.paymentId = payment._id;
-  await booking.save();
-  await recordConfirmation(booking, payment._id);
+  if (outcome.duplicate) return { booking: outcome.booking, payment: outcome.payment };
 
-  await Notification.create({
-    userId: booking.hostId,
+  const populated = await Booking.findById(outcome.booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
+  const spot = await Spot.findById(outcome.booking.spotId);
+  await notify(outcome.booking.hostId, {
     type: 'booking_confirmed',
     title: 'Spot booked!',
-    body: `${await userName(userId)} booked ${timeStr(booking.startTime)}-${timeStr(booking.endTime)} for ₹${booking.totalAmount}`,
-    data: { bookingId: booking._id },
+    body: `${await userName(userId)} booked ${timeStr(outcome.booking.startTime)}-${timeStr(outcome.booking.endTime)} for ₹${fromPaise(valuePaise(outcome.booking, 'totalAmount'))}`,
+    data: { bookingId: outcome.booking._id },
   });
-
-  const populated = await Booking.findById(booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
-  const spot = await Spot.findById(booking.spotId);
   if (spot && spot.capacity <= 1 && spot.isListed) {
     spot.isListed = false;
     spot.autoHidden = true;
@@ -152,8 +199,7 @@ async function confirmBooking(userId, bookingId, { method = 'wallet', simulate }
     emitSpot(spot, 'spot_unlisted');
   }
   emitBooking(populated, 'spot_booked');
-  emitToUser(booking.hostId, 'notification', { type: 'booking_confirmed', title: 'Spot booked!', body: `Your spot was booked for ₹${booking.totalAmount}` });
-  return { booking: populated, payment };
+  return { booking: populated, payment: outcome.payment };
 }
 
 async function checkin(bookingId, { otp, photo }) {
@@ -172,65 +218,94 @@ async function checkin(bookingId, { otp, photo }) {
 }
 
 async function checkout(bookingId, { photo } = {}) {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
-  if (!['confirmed', 'checkedIn'].includes(booking.status)) throw Object.assign(new Error('Cannot checkout'), { status: 400, code: 'BAD_STATE' });
-  const now = Date.now();
-  const fee = overstayFee(booking.endTime, now);
-  const previousOverstay = booking.overstayAmount || 0;
-  const overstayIncrement = Math.max(0, fee - previousOverstay);
-  booking.overstayAmount = previousOverstay + overstayIncrement;
-  booking.status = 'checkedOut';
-  booking.checkedOutAt = new Date();
-  if (photo) booking.checkOutPhoto = photo;
+  const outcome = await withTransaction(async (session) => {
+    const booking = await Booking.findById(bookingId).session(session);
+    if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
+    if (!['confirmed', 'checkedIn'].includes(booking.status)) throw Object.assign(new Error('Cannot checkout'), { status: 400, code: 'BAD_STATE' });
 
-  let earlyRefund = 0;
-  let hostPayout = booking.hostEarning;
-  const confirmedHostEarning = booking.hostEarning;
-  const spotDoc = await Spot.findById(booking.spotId);
-  if (booking.hostEarlyReturnAt && now < new Date(booking.endTime).getTime() && spotDoc) {
-    const unusedHours = Math.max(1, Math.ceil((new Date(booking.endTime).getTime() - now) / 3600000));
-    const unusedBase = Math.min(booking.baseAmount, unusedHours * spotDoc.pricePerHour);
-    const ratio = booking.baseAmount > 0 ? unusedBase / booking.baseAmount : 0;
-    earlyRefund = RUPEE(booking.totalAmount * ratio);
-    hostPayout = RUPEE(Math.max(0, booking.hostEarning - unusedBase));
-    booking.hostEarning = hostPayout;
-    booking.refundAmount = RUPEE((booking.refundAmount || 0) + earlyRefund);
-  }
+    const now = Date.now();
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: booking.status },
+      { $set: { status: 'checkedOut', checkedOutAt: new Date(now), ...(photo ? { checkOutPhoto: photo } : {}) } },
+      { new: true, session }
+    );
+    if (!claimed) throw Object.assign(new Error('Cannot checkout'), { status: 400, code: 'BAD_STATE' });
 
-  const released = await Payment.findOneAndUpdate(
-    { bookingId: booking._id, status: 'escrow' },
-    { $set: { status: 'released', refundedAmount: earlyRefund } },
-    { new: true }
-  );
-  if (released) {
-    await User.findByIdAndUpdate(booking.hostId, { $inc: { walletBalance: hostPayout } });
-    await recordRelease(booking);
-    await Notification.create({
-      userId: booking.hostId,
-      type: 'earning',
-      title: 'You earned',
-      body: `₹${hostPayout} released to your wallet after checkout.`,
-      data: { bookingId: booking._id },
-    });
-  }
-  if (earlyRefund > 0) {
-    await Payment.create({ bookingId: booking._id, userId: booking.driverId, method: 'wallet', amount: earlyRefund, status: 'refunded', meta: { reason: 'host early return' } });
-    await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: earlyRefund } });
-    await recordRefund(booking, earlyRefund, 'host_early_return', { hostEarning: RUPEE(Math.max(0, confirmedHostEarning - hostPayout)) });
-    notify(booking.driverId, { type: 'refund', title: 'Partial refund', body: `₹${earlyRefund} refunded for the host's early return.` });
-  }
-  if (overstayIncrement > 0) {
-    const driver = await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: -overstayIncrement } }, { new: true });
-    if (driver.walletBalance < 0) {
-      booking.overstayUnpaid = RUPEE((booking.overstayUnpaid || 0) - driver.walletBalance);
-      await User.findByIdAndUpdate(booking.driverId, { $set: { walletBalance: 0 } });
+    const previousOverstay = valuePaise(claimed, 'overstayAmount');
+    const feePaise = overstayFeePaise(claimed.endTime, now);
+    const overstayIncrement = Math.max(0, feePaise - previousOverstay);
+    claimed.overstayAmountPaise = feePaise;
+    claimed.overstayAmount = fromPaise(feePaise);
+
+    const escrow = await Payment.findOneAndUpdate(
+      { bookingId: claimed._id, status: 'escrow' },
+      { $set: { status: 'released' } },
+      { new: true, session }
+    );
+
+    let earlyRefundPaise = 0;
+    let hostPayoutPaise = valuePaise(claimed, 'hostEarning');
+    const confirmedHostEarningPaise = hostPayoutPaise;
+    if (escrow) {
+      const spotDoc = await Spot.findById(claimed.spotId).session(session);
+      if (claimed.hostEarlyReturnAt && now < new Date(claimed.endTime).getTime() && spotDoc) {
+        const unusedHours = Math.max(1, Math.ceil((new Date(claimed.endTime).getTime() - now) / 3600000));
+        const unusedBasePaise = Math.min(valuePaise(claimed, 'baseAmount'), unusedHours * valuePaise(spotDoc, 'pricePerHour'));
+        const basePaise = valuePaise(claimed, 'baseAmount');
+        const totalPaise = valuePaise(claimed, 'totalAmount');
+        earlyRefundPaise = basePaise > 0 ? Math.round((totalPaise * unusedBasePaise) / basePaise) : 0;
+        hostPayoutPaise = Math.max(0, hostPayoutPaise - unusedBasePaise);
+        claimed.hostEarningPaise = hostPayoutPaise;
+        claimed.hostEarning = fromPaise(hostPayoutPaise);
+        claimed.refundAmountPaise = valuePaise(claimed, 'refundAmount') + earlyRefundPaise;
+        claimed.refundAmount = fromPaise(claimed.refundAmountPaise);
+      }
+
+      if (hostPayoutPaise > 0) {
+        await User.updateOne({ _id: claimed.hostId }, { $inc: walletDelta(hostPayoutPaise) }, { session });
+        await recordRelease(claimed, session);
+      }
+      if (earlyRefundPaise > 0) {
+        escrow.refundedAmount = fromPaise(earlyRefundPaise);
+        escrow.refundedAmountPaise = earlyRefundPaise;
+        await escrow.save({ session });
+        await Payment.create([{
+          bookingId: claimed._id,
+          userId: claimed.driverId,
+          method: 'wallet',
+          amount: fromPaise(earlyRefundPaise),
+          amountPaise: earlyRefundPaise,
+          status: 'refunded',
+          meta: { reason: 'host early return' },
+        }], { session });
+        await User.updateOne({ _id: claimed.driverId }, { $inc: walletDelta(earlyRefundPaise) }, { session });
+        await recordRefund(claimed, earlyRefundPaise, 'host_early_return', {
+          hostEarningPaise: Math.max(0, confirmedHostEarningPaise - hostPayoutPaise),
+        }, session);
+      }
     }
-    notify(booking.driverId, { type: 'overstay', title: 'Overstay charge', body: `₹${overstayIncrement} charged for extra time.` });
-    notify(booking.hostId, { type: 'overstay', title: 'Overstay alert', body: `Driver stayed ${Math.ceil((now - new Date(booking.endTime).getTime()) / 60000)} extra minutes.` });
-  }
-  booking.reviewRequested = true;
-  await booking.save();
+
+    if (overstayIncrement > 0) {
+      const driver = await User.findById(claimed.driverId).session(session);
+      const balance = valuePaise(driver, 'walletBalance');
+      const charged = Math.min(balance, overstayIncrement);
+      const unpaid = overstayIncrement - charged;
+      if (charged > 0) {
+        await User.updateOne({ _id: claimed.driverId }, { $inc: walletDelta(-charged) }, { session });
+        await recordOverstay(claimed._id, charged, feePaise, session);
+      }
+      const previousUnpaid = valuePaise(claimed, 'overstayUnpaid');
+      claimed.overstayUnpaidPaise = previousUnpaid + unpaid;
+      claimed.overstayUnpaid = fromPaise(claimed.overstayUnpaidPaise);
+    }
+
+    failAt('checkout:commit');
+    claimed.reviewRequested = true;
+    await claimed.save({ session });
+    return { booking: claimed, hostPayoutPaise, earlyRefundPaise, overstayIncrement };
+  });
+
+  const booking = outcome.booking;
   const spot = await Spot.findById(booking.spotId);
   if (spot?.autoHidden) {
     spot.isListed = true;
@@ -240,42 +315,77 @@ async function checkout(bookingId, { photo } = {}) {
   }
   const populated = await Booking.findById(booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
   emitBooking(populated, 'booking_status');
-  emitToUser(booking.hostId, 'wallet_updated', { walletBalance: (await User.findById(booking.hostId)).walletBalance });
+  emitToUser(booking.hostId, 'wallet_updated', { walletBalance: fromPaise(valuePaise(await User.findById(booking.hostId), 'walletBalance')) });
+  if (outcome.hostPayoutPaise > 0) {
+    await notify(booking.hostId, {
+      type: 'earning',
+      title: 'You earned',
+      body: `₹${fromPaise(outcome.hostPayoutPaise)} released to your wallet after checkout.`,
+      data: { bookingId: booking._id },
+    });
+  }
+  if (outcome.earlyRefundPaise > 0) {
+    notify(booking.driverId, { type: 'refund', title: 'Partial refund', body: `₹${fromPaise(outcome.earlyRefundPaise)} refunded for the host's early return.` });
+  }
+  if (outcome.overstayIncrement > 0) {
+    notify(booking.driverId, { type: 'overstay', title: 'Overstay charge', body: `₹${fromPaise(outcome.overstayIncrement)} charged for extra time.` });
+    notify(booking.hostId, { type: 'overstay', title: 'Overstay alert', body: `Driver stayed ${Math.ceil((Date.now() - new Date(booking.endTime).getTime()) / 60000)} extra minutes.` });
+  }
   return populated;
 }
 
 async function cancelBooking(bookingId, userId, role) {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
-  const isDriver = String(userId) === String(booking.driverId);
-  const isHost = String(userId) === String(booking.hostId);
-  if (!isDriver && !isHost && role !== 'admin') throw Object.assign(new Error('Not allowed'), { status: 403, code: 'FORBIDDEN' });
-  if (!['hold', 'confirmed'].includes(booking.status)) throw Object.assign(new Error('Cannot cancel'), { status: 400, code: 'BAD_STATE' });
-  const cancelledBy = role === 'admin' ? 'system' : isDriver ? 'driver' : 'host';
-  const isHostCancel = cancelledBy === 'host';
-  booking.status = 'cancelled';
-  booking.cancelledAt = new Date();
-  booking.cancelReason = 'cancelled';
-  booking.cancelledBy;
-  booking.cancelledBy = cancelledBy;
-  const escrowPayment = await Payment.findOne({ bookingId: booking._id, status: 'escrow' });
-  const refund = escrowPayment ? calcRefund(booking) : 0;
-  booking.refundAmount = refund;
-  await booking.save();
+  const outcome = await withTransaction(async (session) => {
+    const booking = await Booking.findById(bookingId).session(session);
+    if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
+    const isDriver = String(userId) === String(booking.driverId);
+    const isHost = String(userId) === String(booking.hostId);
+    if (!isDriver && !isHost && role !== 'admin') throw Object.assign(new Error('Not allowed'), { status: 403, code: 'FORBIDDEN' });
+    if (!['hold', 'confirmed'].includes(booking.status)) throw Object.assign(new Error('Cannot cancel'), { status: 400, code: 'BAD_STATE' });
+    const cancelledBy = role === 'admin' ? 'system' : isDriver ? 'driver' : 'host';
 
-  await Payment.findOneAndUpdate({ bookingId: booking._id, status: 'escrow' }, { $set: { status: 'refunded', refundedAmount: refund } });
-  if (refund > 0) {
-    await Payment.create({ bookingId: booking._id, userId: booking.driverId, method: 'wallet', amount: refund, status: 'refunded', meta: { reason: 'cancellation refund' } });
-    await User.findByIdAndUpdate(booking.driverId, { $inc: { walletBalance: refund } });
-    await recordRefund(booking, refund, 'cancellation');
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: booking.status },
+      { $set: { status: 'cancelled', cancelledAt: new Date(), cancelReason: 'cancelled', cancelledBy } },
+      { new: true, session }
+    );
+    if (!claimed) throw Object.assign(new Error('Cannot cancel'), { status: 400, code: 'BAD_STATE' });
+
+    const escrow = await Payment.findOne({ bookingId: claimed._id, status: 'escrow' }).session(session);
+    const refundPaise = escrow ? calcRefundPaise(claimed) : 0;
+    claimed.refundAmountPaise = refundPaise;
+    claimed.refundAmount = fromPaise(refundPaise);
+    if (escrow) {
+      escrow.status = 'refunded';
+      escrow.refundedAmount = fromPaise(refundPaise);
+      escrow.refundedAmountPaise = refundPaise;
+      await escrow.save({ session });
+    }
+    if (refundPaise > 0) {
+      await Payment.create([{
+        bookingId: claimed._id,
+        userId: claimed.driverId,
+        method: 'wallet',
+        amount: fromPaise(refundPaise),
+        amountPaise: refundPaise,
+        status: 'refunded',
+        meta: { reason: 'cancellation refund' },
+      }], { session });
+      await User.updateOne({ _id: claimed.driverId }, { $inc: walletDelta(refundPaise) }, { session });
+      await recordRefund(claimed, refundPaise, 'cancellation', {}, session);
+    }
+    failAt('cancel:refund');
+    await claimed.save({ session });
+    return { booking: claimed, refundPaise, cancelledBy, isHostCancel: cancelledBy === 'host' };
+  });
+
+  if (outcome.isHostCancel) {
+    const host = await User.findById(outcome.booking.hostId);
+    await User.findByIdAndUpdate(outcome.booking.hostId, { $set: { rating: Math.max(1, host.rating - 0.1) } });
   }
-  if (isHostCancel) {
-    const host = await User.findById(booking.hostId);
-    await User.findByIdAndUpdate(booking.hostId, { $set: { rating: Math.max(1, host.rating - 0.1) } });
-  }
-  const populated = await Booking.findById(booking._id).populate('spotId', 'title address city isListed').populate('driverId', 'name phone').populate('hostId', 'name phone');
+  const populated = await Booking.findById(outcome.booking._id).populate('spotId', 'title address city isListed').populate('driverId', 'name phone').populate('hostId', 'name phone');
   emitBooking(populated, 'booking_cancelled');
-  const spot = await Spot.findById(booking.spotId);
+  const spot = await Spot.findById(outcome.booking.spotId);
   if (spot?.autoHidden) {
     spot.isListed = true;
     spot.autoHidden = false;
@@ -284,35 +394,76 @@ async function cancelBooking(bookingId, userId, role) {
   } else if (spot?.isListed) {
     emitSpot(spot, 'spot_listed');
   }
-  notify(booking.driverId, { type: 'cancelled', title: 'Booking cancelled', body: `Refund of ₹${refund} credited.` });
-  notify(booking.hostId, { type: 'cancelled', title: 'Booking cancelled', body: cancelledBy === 'host' ? 'You cancelled this booking.' : 'Driver cancelled this booking.' });
+  notify(outcome.booking.driverId, { type: 'cancelled', title: 'Booking cancelled', body: `Refund of ₹${fromPaise(outcome.refundPaise)} credited.` });
+  notify(outcome.booking.hostId, { type: 'cancelled', title: 'Booking cancelled', body: outcome.cancelledBy === 'host' ? 'You cancelled this booking.' : 'Driver cancelled this booking.' });
   return populated;
 }
 
 async function extendBooking(bookingId, userId, minutes) {
-  const booking = await Booking.findById(bookingId);
-  if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
-  if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
-  if (!['confirmed', 'checkedIn'].includes(booking.status)) throw Object.assign(new Error('Cannot extend'), { status: 400, code: 'BAD_STATE' });
-  const newEnd = new Date(booking.endTime.getTime() + minutes * 60 * 1000);
-  const count = await overlapCount(booking.spotId, booking.startTime, newEnd, booking._id);
-  const spot = await Spot.findById(booking.spotId);
-  if (count >= spot.capacity) throw Object.assign(new Error('No availability for extension'), { status: 409, code: 'JUST_BOOKED' });
-  const hourlyRate = spot.pricePerHour;
-  const extra = moneyBreakdown((minutes / 60) * hourlyRate);
-  const driver = await User.findById(userId);
-  if (driver.walletBalance < extra.totalAmount) throw Object.assign(new Error('Insufficient wallet for extension'), { status: 402, code: 'INSUFFICIENT_FUNDS' });
-  await User.findByIdAndUpdate(userId, { $inc: { walletBalance: -extra.totalAmount } });
-  await Payment.create({ bookingId: booking._id, userId, method: 'wallet', amount: extra.totalAmount, status: 'released', meta: { reason: 'extension' } });
-  booking.endTime = newEnd;
-  booking.hostEarning = RUPEE(booking.hostEarning + extra.baseAmount);
-  booking.totalAmount = RUPEE(booking.totalAmount + extra.totalAmount);
-  await User.findByIdAndUpdate(booking.hostId, { $inc: { walletBalance: extra.baseAmount } });
-  await booking.save();
-  const populated = await Booking.findById(booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
-  emitBooking(populated, 'booking_extended');
-  notify(booking.hostId, { type: 'extended', title: 'Booking extended', body: `Extended by ${minutes} min. Extra ₹${extra.totalAmount} collected.` });
-  return populated;
+  const initial = await Booking.findById(bookingId);
+  if (!initial) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
+  if (String(initial.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
+
+  return withSpotLock(initial.spotId, async () => {
+    const outcome = await withTransaction(async (session) => {
+      const booking = await Booking.findById(bookingId).session(session);
+      if (!booking) throw Object.assign(new Error('Booking not found'), { status: 404, code: 'NOT_FOUND' });
+      if (String(booking.driverId) !== String(userId)) throw Object.assign(new Error('Not your booking'), { status: 403, code: 'FORBIDDEN' });
+      if (!['confirmed', 'checkedIn'].includes(booking.status)) throw Object.assign(new Error('Cannot extend'), { status: 400, code: 'BAD_STATE' });
+      const newEnd = new Date(booking.endTime.getTime() + minutes * 60 * 1000);
+      const count = await overlapCount(booking.spotId, booking.startTime, newEnd, booking._id, session);
+      const spot = await Spot.findById(booking.spotId).session(session);
+      if (count >= spot.capacity) throw Object.assign(new Error('No availability for extension'), { status: 409, code: 'JUST_BOOKED' });
+
+      const extraBasePaise = Math.round((minutes * valuePaise(spot, 'pricePerHour')) / 60);
+      const extra = moneyBreakdownPaise(extraBasePaise);
+      const driver = await User.findOneAndUpdate(
+        { _id: userId, walletBalancePaise: { $gte: extra.totalAmountPaise } },
+        { $inc: walletDelta(-extra.totalAmountPaise) },
+        { new: true, session }
+      );
+      if (!driver) throw Object.assign(new Error('Insufficient wallet for extension'), { status: 402, code: 'INSUFFICIENT_FUNDS' });
+
+      let payment = await Payment.findOne({ bookingId: booking._id, status: 'escrow' }).session(session);
+      if (payment) {
+        const nextAmount = valuePaise(payment, 'amount') + extra.totalAmountPaise;
+        payment.amountPaise = nextAmount;
+        payment.amount = fromPaise(nextAmount);
+        await payment.save({ session });
+      } else {
+        [payment] = await Payment.create([{
+          bookingId: booking._id,
+          userId,
+          method: 'wallet',
+          amount: fromPaise(extra.totalAmountPaise),
+          amountPaise: extra.totalAmountPaise,
+          status: 'escrow',
+          meta: { reason: 'extension' },
+        }], { session });
+      }
+
+      booking.endTime = newEnd;
+      const hostEarningPaise = valuePaise(booking, 'hostEarning') + extra.hostEarningPaise;
+      const totalPaise = valuePaise(booking, 'totalAmount') + extra.totalAmountPaise;
+      booking.hostEarningPaise = hostEarningPaise;
+      booking.hostEarning = fromPaise(hostEarningPaise);
+      booking.totalAmountPaise = totalPaise;
+      booking.totalAmount = fromPaise(totalPaise);
+      await booking.save({ session });
+      await recordExtension(booking, extra, payment._id, session, String(newEnd.getTime()));
+      failAt('extend:commit');
+      return { booking, extra };
+    });
+
+    const populated = await Booking.findById(outcome.booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
+    emitBooking(populated, 'booking_extended');
+    notify(outcome.booking.hostId, {
+      type: 'extended',
+      title: 'Booking extended',
+      body: `Extended by ${minutes} min. Extra ₹${fromPaise(outcome.extra.totalAmountPaise)} collected.`,
+    });
+    return populated;
+  });
 }
 
 async function hostEarlyReturn(bookingId, hostId) {
@@ -325,6 +476,82 @@ async function hostEarlyReturn(bookingId, hostId) {
   const populated = await Booking.findById(booking._id).populate('spotId', 'title address city').populate('driverId', 'name phone').populate('hostId', 'name phone');
   emitBooking(populated, 'booking_status');
   return populated;
+}
+
+async function processNoShow(bookingId) {
+  const outcome = await withTransaction(async (session) => {
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: bookingId, status: 'confirmed' },
+      { $set: { status: 'noShow', cancelledBy: 'system', cancelledAt: new Date() } },
+      { new: true, session }
+    );
+    if (!claimed) return null;
+
+    const refundPaise = calcRefundPaise(claimed);
+    claimed.refundAmountPaise = refundPaise;
+    claimed.refundAmount = fromPaise(refundPaise);
+    const escrow = await Payment.findOneAndUpdate(
+      { bookingId: claimed._id, status: 'escrow' },
+      { $set: { status: 'refunded', refundedAmount: fromPaise(refundPaise), refundedAmountPaise: refundPaise } },
+      { new: true, session }
+    );
+    if (escrow && refundPaise > 0) {
+      await Payment.create([{
+        bookingId: claimed._id,
+        userId: claimed.driverId,
+        method: 'wallet',
+        amount: fromPaise(refundPaise),
+        amountPaise: refundPaise,
+        status: 'refunded',
+        meta: { reason: 'no-show refund' },
+      }], { session });
+      await User.updateOne({ _id: claimed.driverId }, { $inc: walletDelta(refundPaise) }, { session });
+      await recordRefund(claimed, refundPaise, 'no-show', {}, session);
+    }
+    await claimed.save({ session });
+    return { booking: claimed, refundPaise };
+  });
+  if (!outcome) return null;
+
+  await Spot.findByIdAndUpdate(outcome.booking.spotId, { $set: { isListed: true, autoHidden: false } });
+  const spot = await Spot.findById(outcome.booking.spotId);
+  emitSpot(spot, 'spot_listed');
+  emitBooking(outcome.booking, 'booking_cancelled');
+  notify(outcome.booking.driverId, { type: 'noShow', title: 'Booking cancelled', body: 'No-show: 50% refund credited.' });
+  notify(outcome.booking.hostId, { type: 'noShow', title: 'No-show', body: 'Your spot was automatically re-listed.' });
+  return outcome.booking;
+}
+
+async function chargeOverstay(bookingId, now = Date.now()) {
+  return withTransaction(async (session) => {
+    const booking = await Booking.findById(bookingId).session(session);
+    if (!booking || booking.status !== 'checkedIn') return null;
+    const previous = valuePaise(booking, 'overstayAmount');
+    const feePaise = overstayFeePaise(booking.endTime, now);
+    const increment = Math.max(0, feePaise - previous);
+    if (increment <= 0) return null;
+
+    const claimed = await Booking.findOneAndUpdate(
+      { _id: booking._id, status: 'checkedIn', overstayAmountPaise: previous },
+      { $set: { overstayAmountPaise: feePaise, overstayAmount: fromPaise(feePaise) } },
+      { new: true, session }
+    );
+    if (!claimed) return null;
+
+    const driver = await User.findById(claimed.driverId).session(session);
+    const balance = valuePaise(driver, 'walletBalance');
+    const charged = Math.min(balance, increment);
+    const unpaid = increment - charged;
+    if (charged > 0) {
+      await User.updateOne({ _id: claimed.driverId }, { $inc: walletDelta(-charged) }, { session });
+      await recordOverstay(claimed._id, charged, feePaise, session);
+    }
+    const previousUnpaid = valuePaise(claimed, 'overstayUnpaid');
+    claimed.overstayUnpaidPaise = previousUnpaid + unpaid;
+    claimed.overstayUnpaid = fromPaise(claimed.overstayUnpaidPaise);
+    await claimed.save({ session });
+    return { booking: claimed, chargedPaise: charged, unpaidPaise: unpaid };
+  });
 }
 
 async function addReview(bookingId, fromId, { rating, comment }) {
@@ -344,5 +571,5 @@ async function userName(id) {
 
 module.exports = {
   activeStatuses, overlapCount, withSpotLock, createHold, confirmBooking, checkin, checkout,
-  cancelBooking, extendBooking, hostEarlyReturn, addReview, userName,
+  cancelBooking, extendBooking, hostEarlyReturn, addReview, userName, processNoShow, chargeOverstay,
 };

@@ -32,11 +32,32 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Challenge web typecheck
+        run: npm run typecheck:web
+
       - name: Build
         run: npm run build
 
+      - name: Build challenge app
+        run: npm run build:web
+
+      - name: Challenge component tests
+        run: npm run test:web
+
+      - name: Production dependency audit
+        run: npm audit --omit=dev
+
+      - name: Money migration dry-run
+        run: npm run migrate:money --workspace server -- --dry-run
+
       - name: Unit, API, and socket tests
         run: npm test
+
+      - name: Frontend component tests
+        run: npm run test:client
+
+      - name: Build server image
+        run: docker build -t spotearn-ci server
 
       - name: Install Chrome
         uses: browser-actions/setup-chrome@v1
@@ -48,3 +69,12 @@ jobs:
 
       - name: Full browser QA
         run: npm run test:qa
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Cross-browser smoke
+        run: npm run test:cross-browser
+
+      - name: Challenge app smoke
+        run: npm run test:e2e:challenge

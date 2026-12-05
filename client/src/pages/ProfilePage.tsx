@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BadgeCheck, Bike, Building2, Car, CreditCard, LogOut, Shield, Star, UserRound, Wallet } from 'lucide-react';
+import { BadgeCheck, Bike, Bookmark, Building2, Car, CreditCard, Heart, LogOut, Shield, Star, UserRound, Wallet, X } from 'lucide-react';
 import { api, getErrorMessage } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useAuth } from '../store/auth';
 import { disconnectSocket } from '../lib/socket';
 import { INR } from '../lib/format';
 import { CountUp, PageTransition } from '../components/common';
+import PushOptIn from '../components/PushOptIn';
 import { Button, Card, Input, Select } from '../components/ui';
 import type { VehicleType } from '../lib/types';
 
@@ -25,6 +26,8 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   const { data: fresh } = useQuery({ queryKey: ['me'], queryFn: async () => (await api.get('/auth/me')).data });
+  const savedSearchesQ = useQuery({ queryKey: ['saved-searches'], queryFn: async () => (await api.get('/saved-searches')).data });
+  const favoritesQ = useQuery({ queryKey: ['favorites'], queryFn: async () => (await api.get('/favorites')).data });
   useEffect(() => {
     if (fresh && me && fresh.walletBalance !== me.walletBalance) setUser(fresh);
   }, [fresh, me, setUser]);
@@ -40,8 +43,7 @@ export default function ProfilePage() {
   };
 
   const doLogout = () => {
-    const refreshToken = localStorage.getItem('spotearn_refresh_token');
-    api.post('/auth/logout', { refreshToken }).catch(() => {});
+    api.post('/auth/logout').catch(() => {});
     disconnectSocket();
     logout();
     qc.clear();
@@ -103,8 +105,43 @@ export default function ProfilePage() {
         </div>
 
         <Card className="p-5 md:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 font-display font-bold"><Bookmark size={17} className="text-accent" aria-hidden="true" /> Saved</p>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-2">Search alerts</p>
+              {(savedSearchesQ.data?.searches || []).length === 0 && <p className="mt-2 text-[11px] text-ink-2">No saved searches yet.</p>}
+              <div className="mt-2 space-y-2">
+                {(savedSearchesQ.data?.searches || []).slice(0, 5).map((search: any) => (
+                  <div key={search._id} className="flex items-center justify-between gap-2 rounded-xl border border-line-soft p-2.5">
+                    <div className="min-w-0"><p className="truncate text-[12px] font-bold">{search.label}</p><p className="truncate text-[10px] text-ink-2">{[search.filters?.q, search.filters?.city].filter(Boolean).join(' · ') || 'All parking'}</p></div>
+                    <button aria-label="Delete saved search" onClick={async () => { await api.delete(`/saved-searches/${search._id}`); qc.invalidateQueries({ queryKey: ['saved-searches'] }); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-canvas hover:text-black"><X size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-2">Favorite spots</p>
+              {(favoritesQ.data?.spots || []).length === 0 && <p className="mt-2 text-[11px] text-ink-2">Save a spot to see it here.</p>}
+              <div className="mt-2 space-y-2">
+                {(favoritesQ.data?.spots || []).slice(0, 5).map((spot: any) => (
+                  <div key={spot._id} className="flex items-center justify-between gap-2 rounded-xl border border-line-soft p-2.5">
+                    <button onClick={() => navigate(`/app/spot/${spot._id}`)} className="min-w-0 text-left"><p className="truncate text-[12px] font-bold">{spot.title}</p><p className="truncate text-[10px] text-ink-2">{spot.locality || spot.city} · {INR(spot.pricePerHour)}/hr</p></button>
+                    <button aria-label="Remove favorite" onClick={async () => { await api.delete(`/favorites/${spot._id}`); qc.invalidateQueries({ queryKey: ['favorites'] }); }} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-canvas hover:text-black"><Heart size={14} className="fill-accent text-accent" /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-5 md:p-6">
           <p className="mb-4 font-display font-bold">{t('settings')}</p>
-          <Button variant="danger" className="w-full" onClick={doLogout}><LogOut size={16} aria-hidden="true" /> {t('logout')}</Button>
+          <div className="space-y-3">
+            <PushOptIn />
+            <Button variant="danger" className="w-full" onClick={doLogout}><LogOut size={16} aria-hidden="true" /> {t('logout')}</Button>
+          </div>
         </Card>
       </div>
     </PageTransition>

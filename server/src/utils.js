@@ -1,35 +1,19 @@
 const config = require('./config');
 const crypto = require('crypto');
+const money = require('./money');
 
-const RUPEE = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const RUPEE = (n) => money.fromPaise(money.toPaise(Number(n) || 0));
 
 function moneyBreakdown(base) {
-  const b = RUPEE(base);
-  const commission = RUPEE(Math.round(b * config.platformCommissionRate * 100) / 100);
-  const gst = RUPEE(Math.round(commission * config.gstRate * 100) / 100);
-  const total = RUPEE(b + commission + gst);
-  return { baseAmount: b, commission, gst, totalAmount: total, hostEarning: b };
+  return money.moneyBreakdown(base);
 }
 
 function calcRefund(booking, now = Date.now()) {
-  const start = new Date(booking.startTime).getTime();
-  const minsToStart = (start - now) / 60000;
-  let percent = 0;
-  if (booking.status === 'noShow') percent = 0.5;
-  else if (minsToStart > config.cancelFullRefundMinutes) percent = 1;
-  else percent = 0.8;
-  if (booking.type === 'monthly') {
-    const totalDays = Math.max(1, Math.round((new Date(booking.endTime) - new Date(booking.startTime)) / 86400000));
-    const usedDays = Math.max(0, Math.floor((now - new Date(booking.startTime).getTime()) / 86400000));
-    percent = Math.max(0, (totalDays - usedDays) / totalDays);
-  }
-  return RUPEE(booking.totalAmount * percent);
+  return money.calcRefund(booking, now);
 }
 
 function overstayFee(endTime, now = Date.now()) {
-  const extra = Math.max(0, now - new Date(endTime).getTime());
-  const units = Math.ceil(extra / (config.overstayUnitMinutes * 60 * 1000));
-  return units * config.overstayUnitRupees;
+  return money.overstayFee(endTime, now);
 }
 
 function maskPhone(phone) {

@@ -1,17 +1,23 @@
 const { connect, close } = require('./db');
-const { startJobs } = require('./jobs');
+const { startJobs, closeQueue } = require('./jobs');
 const { closeRedis } = require('./redis');
+const { log } = require('./logging');
 const config = require('./config');
 
 async function start() {
   await connect();
-  if (config.runJobs) startJobs();
-  console.log(`[worker] started env=${config.nodeEnv} redis=${config.redisUrl ? 'enabled' : 'disabled'}`);
+  const mode = await startJobs();
+  log('info', 'worker.started', { env: config.nodeEnv, redis: config.redisUrl ? 'enabled' : 'disabled', mode });
 }
 
 async function shutdown() {
-  await close();
-  await closeRedis();
+  try {
+    await closeQueue();
+    await close();
+    await closeRedis();
+  } catch (error) {
+    console.error('[worker] shutdown error', error);
+  }
   process.exit(0);
 }
 

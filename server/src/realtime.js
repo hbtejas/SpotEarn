@@ -3,6 +3,8 @@ const { createAdapter } = require('@socket.io/redis-adapter');
 const config = require('./config');
 const { tokenFor } = require('./utils');
 const { getSocketClients } = require('./redis');
+const { resolveScope, canAccessBooking } = require('./middleware/scope');
+const { sendToUser } = require('./services/push.service');
 
 const viewers = new Map(); // spotId -> Set<socket.id>
 const socketsByUser = new Map();
@@ -65,7 +67,21 @@ function init(server) {
     socket.on('leave-city', (city) => city && socket.leave(`city:${city}`));
     socket.on('join-spot', (spotId) => spotId && (socket.join(`spot:${spotId}`), addViewer(spotId, socket.id)));
     socket.on('leave-spot', (spotId) => spotId && (socket.leave(`spot:${spotId}`), removeViewer(spotId, socket.id)));
-    socket.on('join-booking', (bookingId) => bookingId && socket.join(`booking:${bookingId}`));
+    socket.on('join-booking', async (bookingId) => {
+      if (!bookingId) return;
+      try {
+        const { Booking } = require('./models');
+        const booking = await Booking.findById(bookingId).select('driverId hostId spotId buildingId organizationId');
+        if (!booking) return;
+        const user = socket.user || {};
+        const resolved = user.userId ? await resolveScope(user.userId, user.permissions || []) : { scope: { global: false, legacy: true }, permissions: [] };
+        const actor = { user: { ...user, permissions: resolved.permissions }, scope: resolved.scope };
+        if (await canAccessBooking(actor, booking)) socket.join(`booking:${String(bookingId)}`);
+        else socket.emit('booking:error', { code: 'FORBIDDEN', message: 'Not allowed' });
+      } catch (err) {
+        socket.emit('booking:error', { code: 'FORBIDDEN', message: 'Not allowed' });
+      }
+    });
     socket.on('ping', () => socket.emit('pong'));
   });
 
@@ -101,6 +117,7 @@ async function notify(userId, notification) {
     const { Notification } = require('./models');
     const saved = await Notification.create({ userId, type: notification.type || 'info', title: notification.title || 'SpotEarn', body: notification.body || '', data: notification.data });
     global.io?.to(`user:${userId}`).emit('notification', saved.toJSON());
+    void sendToUser(userId, notification).catch((error) => console.error('[notify:push]', error.message));
     return saved;
   } catch (err) {
     console.error('[notify] failed', err.message);
