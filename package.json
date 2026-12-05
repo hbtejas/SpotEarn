@@ -5,12 +5,17 @@
   "description": "SpotEarn - real-time parking sharing for India",
   "workspaces": [
     "client",
-    "server"
+    "server",
+    "web"
   ],
   "scripts": {
     "dev": "concurrently -n server,client -c yellow,cyan \"npm run dev --workspace server\" \"npm run dev --workspace client\"",
     "dev:server": "npm run dev --workspace server",
     "dev:client": "npm run dev --workspace client",
+    "dev:web": "npm run dev --workspace web",
+    "build:web": "npm run build --workspace web",
+    "typecheck:web": "npm run typecheck --workspace web",
+    "test:web": "npm run test --workspace web",
     "build": "npm run build --workspace server && npm run build --workspace client",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
     "test": "npm run test --workspace server",
@@ -19,6 +24,7 @@
     "start": "npm run start --workspace server",
     "test:qa": "node scripts/qa-final.mjs",
     "test:cross-browser": "playwright test",
+    "test:e2e:challenge": "playwright test -c playwright.challenge.config.ts",
     "audit:lighthouse": "node scripts/lighthouse-audit.mjs",
     "test:load": "k6 run load/k6-search-hold.js",
     "test:load:smoke": "k6 run -e LOAD_PROFILE=smoke load/k6-search-hold.js",

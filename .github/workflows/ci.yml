@@ -32,8 +32,17 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Challenge web typecheck
+        run: npm run typecheck:web
+
       - name: Build
         run: npm run build
+
+      - name: Build challenge app
+        run: npm run build:web
+
+      - name: Challenge component tests
+        run: npm run test:web
 
       - name: Production dependency audit
         run: npm audit --omit=dev
@@ -66,3 +75,6 @@ jobs:
 
       - name: Cross-browser smoke
         run: npm run test:cross-browser
+
+      - name: Challenge app smoke
+        run: npm run test:e2e:challenge

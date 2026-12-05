@@ -1,0 +1,57 @@
+project_id = "spotearn-challenge"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:5174"
+additional_redirect_urls = ["http://localhost:5174/**"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.sms]
+enable_signup = true
+max_frequency = "1s"
+template = "Your SpotEarn verification code is {{ .Code }}"
+
+[auth.sms.test_otp]
+"+919123456789" = "123456"
+"+919876543210" = "123456"
+"+919000000001" = "123456"
+"+919000000002" = "123456"
+"+919000000004" = "123456"
+
+[storage]
+enabled = true
+file_size_limit = "2MiB"
+
+[functions.auth]
+verify_jwt = false
+
+[functions.payments]
+verify_jwt = false
+
+[functions.razorpay-webhook]
+verify_jwt = false
+
+[functions.scheduled]
+verify_jwt = false
+
+[functions.photos]
+verify_jwt = false
+
+[functions.health]
+verify_jwt = false

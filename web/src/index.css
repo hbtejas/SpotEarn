@@ -1,0 +1,54 @@
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+@import '@fontsource/inter/latin-800.css';
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 96.1%;
+    --foreground: 0 0% 12.2%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 12.2%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 12.2%;
+    --primary: 240 60% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 94.1%;
+    --secondary-foreground: 0 0% 12.2%;
+    --muted: 0 0% 94.1%;
+    --muted-foreground: 0 0% 40%;
+    --accent: 88 53% 28.5%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 19 80% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 221 66% 90%;
+    --input: 0 0% 90%;
+    --ring: 230 65% 60%;
+    --radius: 8px;
+  }
+  * { @apply border-border; }
+  html { scroll-behavior: auto; overflow-x: clip; }
+  body { @apply bg-background text-foreground font-sans antialiased; min-height: 100dvh; overflow-x: clip; }
+  button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid #556ADC; outline-offset: 3px; }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .safe-bottom { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 88px); }
+  .tap { min-height: 44px; }
+  .hairline { box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 0 0 1px rgba(210,223,249,.8); }
+  .text-balance { text-wrap: balance; }
+}
+
+.leaflet-container { background: #F5F5F5; font-family: inherit; }
+.leaflet-control-attribution { background: rgba(245,245,245,.92) !important; color: #666666 !important; }
+.leaflet-control-attribution a { color: #3333CC !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #FFFFFF; color: #1F1F1F; }

@@ -2,12 +2,28 @@
 
 Your empty parking should earn for you.
 
-SpotEarn is a full-stack, real-time parking-sharing marketplace built for India. Individual
-hosts toggle a slot LIVE from the app, nearby verified drivers book it for an hour, a full
-day, or a monthly pass, and the host's wallet is credited after checkout. Office buildings
-can list 100+ shared spots in bulk with a night mode for residents.
+SpotEarn is a real-time parking-sharing marketplace. The repository currently contains two apps:
 
-## Quick start (local)
+- **Challenge app (`web/` + `supabase/`):** Bengaluru-only Supabase/Postgres/RLS/Edge Functions, Razorpay TEST, English UI, Sarvam-inspired light blue/green/orange design using the SpotEarn mark, PWA, careers page, Gov dashboard, and pilot page.
+- **Legacy app (`client/` + `server/`):** Express/Mongo implementation retained as a fallback; see its existing quick start below.
+
+## Challenge app quick start
+
+1. Copy `web/.env.example` to `web/.env.local` and set `VITE_SUPABASE_URL` plus `VITE_SUPABASE_ANON_KEY`.
+2. Install root workspaces and start the challenge app:
+
+```bash
+npm install
+npm run dev:web
+```
+
+- Challenge app: http://localhost:5174
+- Supabase migrations, RLS, demo seed, Edge Function secrets, test phone numbers, Razorpay TEST, and Vercel same-origin proxy setup: `docs/SUPABASE_CHALLENGE.md`.
+- The publishable/anon key is intended for browser use. Never put the Supabase service-role key, Razorpay secret, or database password in `VITE_*` variables or Git.
+- The challenge app only serves Bengaluru. The legacy app may retain its own older demo data.
+- Supabase project URL/publishable key alone cannot apply schema migrations or deploy Edge Functions; use a Supabase CLI access token and project DB password locally, or the Dashboard SQL/Functions editor.
+
+## Legacy app quick start (local)
 
 ```bash
 npm install
